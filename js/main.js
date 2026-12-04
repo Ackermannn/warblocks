@@ -161,7 +161,9 @@
     _persist: function () {
       if (typeof WB.Save === 'undefined' || !WB.Game || !WB.Game.state) return;
       var st = WB.Game.snapshot();
-      if (!st || st.phase === 'over' || st.phase === 'idle' || st.phase === 'capital') return;
+      // 守卫只跳过 idle/capital；over 也要落盘：收官轮玩家操作与 endTurn 边界标记必须进序列，
+      // 否则重放少走一整轮（B 手建议清单第 1 条）。
+      if (!st || st.phase === 'idle' || st.phase === 'capital') return;
       var internal = WB.Game.getOps();
       for (var i = this._persistedInternalCount; i < internal.length; i++) this._persistedOps.push(internal[i]);
       this._persistedInternalCount = internal.length;
@@ -191,7 +193,8 @@
       this._aiBusy = false;
       this._restoring = true;
       WB.Game.newGame(entry.seed);
-      var ops = entry.ops || [];
+      // ops 归一：外部误传字符串/空值时按空数组处理，防 forEach 崩（B 手建议清单第 2 条）。
+      var ops = Array.isArray(entry.ops) ? entry.ops : [];
       try {
         ops.forEach(function (op) {
           if (op.type === 'capital') {
@@ -207,7 +210,7 @@
             WB.Game.endTurn();
           }
         });
-        this._resetPersist(entry.ops);
+        this._resetPersist(ops);
       } finally {
         this._restoring = false;
       }
