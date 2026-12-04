@@ -771,6 +771,100 @@ console.log('\n14. 出兵规则回归：1 兵格永不可出兵，attack_total<1
 }
 
 // ============================================================
+console.log('\n15. 调兵（契约 §4.10）：守恒 / 封顶溢出 / 源清零仍属我 / 每回合一次 / 不进胜判 / 入存档序列');
+// ============================================================
+{
+  // 15.1 合法调兵：两格总数守恒，目标封顶 growth.cap，溢出退回源格。
+  const g = bootGame(601);
+  const own = pickOwn(g);
+  let from = -1, to = -1;
+  for (const s of own) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (g.state.cells[nb].owner === 0 && nb !== s) { from = s; to = nb; break; }
+    }
+    if (from >= 0) break;
+  }
+  check(from >= 0, '找到一对相邻己方格用于调兵断言');
+  if (from >= 0) {
+    const src = g.state.cells[from];
+    const dst = g.state.cells[to];
+    const total = src.troops + dst.troops;
+    const cap = CONFIG.growth.cap;
+    const res = g.moveTroop(from, to);
+    check(res.ok === true && res.type === 'moved', '合法调兵返回 moved');
+    check(src.troops + dst.troops === total, '两格总数守恒：调前=' + total + '，调后=' + (src.troops + dst.troops));
+    const expectDst = Math.min(cap, total);
+    const expectSrc = total - expectDst;
+    check(dst.troops === expectDst && src.troops === expectSrc,
+      '目标封顶 ' + cap + '、溢出退回源格：dst=' + dst.troops + '，src=' + src.troops);
+    check(src.owner === 0 && dst.owner === 0, '调兵后两格归属不变，仍归我方');
+    check(res.combat === undefined, '调兵不进入 resolveAttack 胜判链路（返回体无 combat）');
+
+    // 同回合第二次调兵被拒。
+    const again = g.moveTroop(from, to);
+    check(again.ok === false && again.reason === 'oncePerTurn', '同回合第二次调兵被拒（oncePerTurn）');
+
+    // 调兵 op 进入存档序列，供重放覆盖。
+    const ops = g.getOps();
+    check(ops.some(o => o.type === 'moveTroop' && o.from === from && o.to === to),
+      '调兵已记入存档序列（moveTroop op）');
+  }
+
+  // 15.2 源格清零后仍归我方：total ≤ cap 时源格被抽空为 0，owner 不变。
+  const g2 = bootGame(602);
+  const own2 = pickOwn(g2);
+  let f2 = -1, t2 = -1;
+  for (const s of own2) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (g2.state.cells[nb].owner === 0 && nb !== s) { f2 = s; t2 = nb; break; }
+    }
+    if (f2 >= 0) break;
+  }
+  if (f2 >= 0) {
+    g2.state.cells[f2].troops = 3;
+    g2.state.cells[t2].troops = 7; // total=10=cap，源格清空、目标满编
+    const res2 = g2.moveTroop(f2, t2);
+    check(res2.ok === true && g2.state.cells[f2].troops === 0 && g2.state.cells[f2].owner === 0,
+      '源格清零后兵力=0 但仍归我方（不被系统回收归属）');
+  } else {
+    check(false, '找到一对相邻己方格用于源格清零断言');
+  }
+
+  // 15.3 总兵力 >cap：目标封顶 10，超出部分退回源格，两格总数守恒、不蒸发。
+  const gO = bootGame(604);
+  const ownO = pickOwn(gO);
+  let fo = -1, tO = -1;
+  for (const s of ownO) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (gO.state.cells[nb].owner === 0 && nb !== s) { fo = s; tO = nb; break; }
+    }
+    if (fo >= 0) break;
+  }
+  if (fo >= 0) {
+    gO.state.cells[fo].troops = 8;
+    gO.state.cells[tO].troops = 8; // total=16>10
+    const resO = gO.moveTroop(fo, tO);
+    check(resO.ok === true, '溢出场景调兵成功');
+    check(gO.state.cells[tO].troops === CONFIG.growth.cap && gO.state.cells[fo].troops === 6,
+      '溢出不蒸发：目标满编 10，源格退回 6（8+8=16=10+6）');
+    check(gO.state.cells[fo].troops + gO.state.cells[tO].troops === 16, '溢出场景两格总数仍为 16，守恒');
+  } else {
+    check(false, '找到一对相邻己方格用于溢出断言');
+  }
+
+  // 15.4 目标为敌方格：拒绝调兵。
+  const g3 = bootGame(603);
+  const enemy = g3.state.cells.find(c => c.owner !== 0 && c.owner !== -1);
+  const own3 = pickOwn(g3)[0];
+  if (enemy && own3 !== undefined) {
+    const bad = g3.moveTroop(own3, enemy.i);
+    check(bad.ok === false && bad.reason === 'notOwn', '目标敌方格拒绝调兵（notOwn）');
+  } else {
+    check(false, '找到一个敌方格用于越权调兵拒绝断言');
+  }
+}
+
+// ============================================================
 console.log('\n========== 自检结果：' + pass + ' 通过，' + fail + ' 失败 ==========');
 if (fail > 0) {
   console.error('失败条目：');

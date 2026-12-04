@@ -40,6 +40,8 @@
     _ops: [],
     _aiQueue: [],
     _history: [],
+    // 调兵每回合限 1 次：纯内存标记，不进快照与存档序列，endTurn / newGame 时复位。
+    _movedThisTurn: false,
     _settings: null,
     // 文案槽位去重标记：纯内存态，不进 state 快照、不进存档序列，重放/换局各自重建。
     _copyFired: null,
@@ -90,6 +92,7 @@
       this._ops = [];
       this._aiQueue = [];
       this._history = [];
+      this._movedThisTurn = false;
       this._copyFired = {};
       this._lastCopyNotices = [];
       this._settings = {
@@ -374,6 +377,53 @@
       return this._attackReply(result);
     },
 
+    // 调兵（合并驻军，契约 §4.10）：仅玩家回合；源/目标均己方且四邻接；每回合限 1 次。
+    // 源格兵力全部转入目标格，目标封顶 growth.cap，溢出退回源格（两格总数守恒、不蒸发）；
+    // 源格清零后仍归我方。不进入 resolveAttack 胜判链路；操作记入存档序列供重放。
+    moveTroop(fromIndex, toIndex) {
+      const st = this.state;
+      if (!st || st.phase !== 'player') {
+        const g = this._phaseGuard(st);
+        return { ok: false, type: 'invalid', reason: g.reason, message: g.message, affected: [] };
+      }
+      const cfg = global.WB.CONFIG;
+      if (!this._inBoard(fromIndex) || !this._inBoard(toIndex)) {
+        return { ok: false, type: 'invalid', message: '格子下标越界', affected: [] };
+      }
+      if (fromIndex === toIndex) {
+        return { ok: false, type: 'invalid', reason: 'same', message: '源格与目标格是同一格', affected: [fromIndex] };
+      }
+      const src = st.cells[fromIndex];
+      const dst = st.cells[toIndex];
+      if (src.owner !== PLAYER_ID || dst.owner !== PLAYER_ID) {
+        return { ok: false, type: 'invalid', reason: 'notOwn', message: '源格与目标格都必须是己方格', affected: [fromIndex, toIndex] };
+      }
+      if (!Rules.isAdjacent(fromIndex, toIndex, cfg)) {
+        return { ok: false, type: 'invalid', reason: 'notAdjacent', message: '两格必须四邻接', affected: [fromIndex, toIndex] };
+      }
+      if (this._movedThisTurn) {
+        return { ok: false, type: 'invalid', reason: 'oncePerTurn', message: '本回合已调过兵', affected: [fromIndex, toIndex] };
+      }
+      if (src.troops <= 0) {
+        return { ok: false, type: 'invalid', reason: 'empty', message: '源格没有兵力可调', affected: [fromIndex] };
+      }
+
+      const cap = cfg.growth.cap;
+      const total = src.troops + dst.troops;
+      const afterDst = Math.min(cap, total);
+      const afterSrc = total - afterDst;
+
+      this._pushHistory();
+      dst.troops = afterDst;
+      src.troops = afterSrc;
+      this._movedThisTurn = true;
+      this._record({ type: 'moveTroop', from: fromIndex, to: toIndex });
+      this._recalcStats();
+      this._log('调兵：' + fromIndex + ' → ' + toIndex);
+      bus.emit('change', this.snapshot());
+      return { ok: true, type: 'moved', message: '驻军已合并', sources: [fromIndex], affected: [fromIndex, toIndex] };
+    },
+
     // ---------- AI 节拍 ----------
 
     // 推进一步 AI：一个势力出一次手。done=true 表示本轮 AI 全部动完，由表现层调 endTurn。
@@ -422,6 +472,7 @@
       this._recalcStats();
 
       st.turn += 1;
+      this._movedThisTurn = false;
 
       if (st.turn > st.maxTurn) {
         this._finishByScore();

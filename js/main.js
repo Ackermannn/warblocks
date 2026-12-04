@@ -205,6 +205,8 @@
             WB.Game.dragEnd(op.to);
           } else if (op.type === 'tap') {
             WB.Game.tapCell(op.index);
+          } else if (op.type === 'moveTroop') {
+            WB.Game.moveTroop(op.from, op.to);
           } else if (op.type === 'endTurn') {
             Main._runAiRoundSync();
             WB.Game.endTurn();

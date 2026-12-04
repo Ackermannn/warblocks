@@ -44,6 +44,18 @@ function findPair(game) {
   return null;
 }
 
+// 找一对相邻己方格（源有兵），用于在直接对局里制造一次调兵 op，覆盖 moveTroop 重放链路。
+function findOwnPair(game) {
+  const own = game.state.cells.map((c, i) => (c.owner === 0 ? i : -1)).filter((i) => i >= 0);
+  for (const s of own) {
+    if (game.state.cells[s].troops <= 0) continue;
+    for (const nb of WB.Rules.neighbors(s, cfg)) {
+      if (game.state.cells[nb].owner === 0 && nb !== s) return { from: s, to: nb };
+    }
+  }
+  return null;
+}
+
 function runAiRound() {
   while (true) {
     const r = WB.Game.aiStep();
@@ -107,6 +119,9 @@ function playDirect(seed, turns, skipEvery) {
     const skip = skipEvery > 0 && (t + 1) % skipEvery === 0;
     if (skip) skipTurns.push(t + 1);
     if (!skip) {
+      // 先做一次调兵（若有相邻己方格对），把 moveTroop op 纳入存档序列；再照常进攻。
+      const ownPair = findOwnPair(WB.Game);
+      if (ownPair) WB.Game.moveTroop(ownPair.from, ownPair.to);
       const pair = findPair(WB.Game);
       if (pair) {
         WB.Game.beginDrag(pair.source);
@@ -138,6 +153,8 @@ function replayFrom(entry) {
       WB.Game.dragEnd(op.to);
     } else if (op.type === 'tap') {
       WB.Game.tapCell(op.index);
+    } else if (op.type === 'moveTroop') {
+      WB.Game.moveTroop(op.from, op.to);
     } else if (op.type === 'endTurn') {
       runAiRound();
       WB.Game.endTurn();
