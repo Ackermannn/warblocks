@@ -58,6 +58,14 @@
     font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;
   }
   #settings-btn:active{color:var(--text);border-color:var(--text-dim)}
+  .hud-actions{display:flex;gap:8px;align-items:center}
+  /* 结束回合按钮：仅玩家回合显示；默认弱化，可点时用主色描出 */
+  #endturn-btn{
+    font-size:12px;padding:6px 11px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text-dim);border-radius:8px;cursor:pointer;
+  }
+  #endturn-btn.ready{color:#231a08;background:var(--accent);border-color:var(--accent);font-weight:600}
+  #endturn-btn:disabled{opacity:.4;cursor:default}
 
   /* 各方格数占比条：横向堆叠，段宽 = 格数 / 130 */
   #hud-bars{height:10px;border-radius:6px;overflow:hidden;display:flex;background:var(--panel-2)}
@@ -85,6 +93,7 @@
   }
   #overlay-panel h2{margin:0;font-size:18px}
   #overlay-panel .sub{font-size:12px;color:var(--text-dim);line-height:1.6}
+  .seed-line b{color:var(--text);font-weight:600;letter-spacing:.3px}
   #overlay-stats{display:flex;gap:16px;justify-content:center;font-size:13px}
   #overlay-stats .stat{text-align:center}
   #overlay-stats .stat b{display:block;font-size:18px}
@@ -125,13 +134,16 @@
     <div id="hud-top">
       <div id="hud-turn"></div>
       <div id="hud-mine"></div>
-      <button id="settings-btn" type="button" aria-label="设置">
+      <div class="hud-actions">
+        <button id="endturn-btn" type="button">结束回合</button>
+        <button id="settings-btn" type="button" aria-label="设置">
         <!-- 内联 SVG 齿轮：不依赖任何图标库 -->
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
       </button>
+      </div>
     </div>
     <div id="hud-bars"></div>
     <div id="hud-legend"></div>
@@ -152,16 +164,16 @@
 <div id="toast"></div>
 
 <!-- 加载顺序即依赖顺序：逻辑层在前，表现层在后。全部为传统 script，file:// 下可用 -->
-<script src="js/config.js"></script>
-<script src="js/rng.js"></script>
-<script src="js/rules.js"></script>
-<script src="js/map.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/save.js"></script>
-<script src="js/game.js"></script>
-<script src="js/render.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/input.js"></script>
-<script src="js/main.js"></script>
+<script src="js/config.js?v=20261205a"></script>
+<script src="js/rng.js?v=20261205a"></script>
+<script src="js/rules.js?v=20261205a"></script>
+<script src="js/map.js?v=20261205a"></script>
+<script src="js/ai.js?v=20261205a"></script>
+<script src="js/save.js?v=20261205a"></script>
+<script src="js/game.js?v=20261205a"></script>
+<script src="js/render.js?v=20261205a"></script>
+<script src="js/ui.js?v=20261205a"></script>
+<script src="js/input.js?v=20261205a"></script>
+<script src="js/main.js?v=20261205a"></script>
 </body>
 </html>
