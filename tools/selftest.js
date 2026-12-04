@@ -275,6 +275,37 @@ console.log('\n6. 拖拽与选择状态机（契约 §4.5 / §4.7 七条转移�
   check(r.type === 'selected' && g.state.selection.sources.length === 1 && g.state.selection.dragActive === false,
     '零位移按同一格抬手：转为粘着选中（type=selected），sources 保留、dragActive=false');
 
+  // 6.6b 抬手在另一己方格：不清空，转粘着选中（type=selected），两源保留
+  g = bootGame(107);
+  const ownPair = pickOwn(g);
+  let pairA = ownPair[0];
+  let pairB = WB.Rules.neighbors(pairA, CONFIG).find(n => g.state.cells[n].owner === 0 && n !== pairA);
+  if (pairB !== undefined) {
+    g.beginDrag(pairA);
+    g.dragEnter(pairB);
+    r = g.dragEnd(pairB);
+    check(r.type === 'selected' && g.state.selection.sources.length === 2 && g.state.selection.dragActive === false,
+      '拖到另一己方格松手：转粘着选中（type=selected），sources 保留 2、dragActive=false');
+    check(g.snapshot().selection.sources.length === 2, '棋盘选中态未被清：快照 sources 仍为 2');
+  } else {
+    check(false, '找到相邻己方格对用于己格抬手断言');
+  }
+
+  // 6.6c 抬手落回已在 sources 里的己方格：同样走粘着选中分支，不清源
+  g = bootGame(108);
+  const backA = pickOwn(g)[0];
+  const backB = WB.Rules.neighbors(backA, CONFIG).find(n => g.state.cells[n].owner === 0 && n !== backA);
+  if (backB !== undefined) {
+    g.beginDrag(backA);
+    g.dragEnter(backB);
+    r = g.dragEnd(backA);
+    check(r.type === 'selected' && g.state.selection.sources.length === 2 && g.state.selection.dragActive === false,
+      '落回已选源格：走粘着选中分支，sources 保留 2、dragActive=false');
+    check(g.snapshot().selection.sources.length === 2, '落回源格后选中态未被清：快照 sources 仍为 2');
+  } else {
+    check(false, '找到相邻己方格对用于落回源格断言');
+  }
+
   // 6.7 点空白 → 取消选择
   g = bootGame(106);
   const blank = g.state.cells.find(c => c.owner === -1);
@@ -695,10 +726,11 @@ console.log('\n14. 出兵规则回归：1 兵格永不可出兵，attack_total<1
   const weak = st1.cells.find(c => c.owner === 0);
   weak.troops = 1;
   const weakTarget = WB.Rules.neighbors(weak.i, CONFIG).map(i => st1.cells[i]).find(c => c.owner === -1);
+  const expectLow = CONFIG.copy.hintTroopsLow.replace('{n}', String(CONFIG.attack.minAttackTroops));
   const tapRej = WB.Game.tapCell(weak.i);
-  check(tapRej.type === 'invalid' && /兵力不足/.test(tapRej.message || ''), '1 兵格 tapCell 选源返回 invalid 并给兵力不足提示');
+  check(tapRej.type === 'invalid' && tapRej.message === expectLow, '1 兵格 tapCell 拒绝提示走 CONFIG.copy：「' + expectLow + '」');
   const dragRej = WB.Game.beginDrag(weak.i);
-  check(dragRej.type === 'invalid' && dragRej.ok === false, '1 兵格 beginDrag 同样返回 invalid');
+  check(dragRej.type === 'invalid' && dragRej.ok === false && dragRej.message === expectLow, '1 兵格 beginDrag 同口径拒绝，提示一致');
 
   // 14.2 0 兵进攻 0 守军不得占领：源格/目标格一格不动。
   const targetBefore = { troops: weakTarget.troops, owner: weakTarget.owner };

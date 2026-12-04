@@ -109,6 +109,7 @@
     // S2 / S3 的文学填位尚未定稿，先挂模板占位，定稿后只改这里，不动业务代码。
     copy: {
       dangerCells: 2, // 危局判定：存活势力格数降到该阈值以下触发 S4
+      hintTroopsLow: '该格兵力不足 {n}，无法出兵', // 出兵格兵力低于 minAttackTroops 时的提示，{n} 取 attack.minAttackTroops
       slots: {
         S1: {
           0: '{name} 拿下本局首城',

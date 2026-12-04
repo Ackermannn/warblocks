@@ -116,6 +116,13 @@
 
     // ---------- 拖拽交互（契约 §4.5 / §4.7） ----------
 
+    // 低兵提示：文案走 CONFIG.copy，{n} 填 attack.minAttackTroops，业务层不写死中文串。
+    _lowTroopsMsg(cfg) {
+      const tpl = cfg.copy && cfg.copy.hintTroopsLow;
+      if (!tpl) return '';
+      return tpl.replace('{n}', String(cfg.attack.minAttackTroops));
+    },
+
     // 起手：按在己方格上，入首源，进入拖拽状态。
     // 仅在玩家回合、目标为己方格、且兵力达到出兵下限时返回 begun。
     beginDrag(index) {
@@ -133,7 +140,7 @@
         return { ok: false, type: 'invalid', message: '只能从自己的格子起手', sources: [], affected: [] };
       }
       if (!Rules.canSourceAttack(cell.troops, cfg)) {
-        return { ok: false, type: 'invalid', message: '该格兵力不足，无法出兵', sources: [], affected: [] };
+        return { ok: false, type: 'invalid', message: this._lowTroopsMsg(cfg), sources: [], affected: [] };
       }
       st.selection = { sources: [index], dragActive: true, dragPath: [index] };
       bus.emit('change', this.snapshot());
@@ -262,7 +269,23 @@
         };
       }
 
-      // 空白、非相邻敌格、自己的另一格：整个选择取消，源格兵力一格不动。
+      // 落在己方格（含已在 sources 里的那格）：不清空，转 dragActive:false 的粘着选中，保留源。
+      // 边界：手势语义这轮不改——拖到己方格＝加源，不做调兵/合并驻军。
+      if (cell.owner === PLAYER_ID) {
+        st.selection = { sources, dragActive: false, dragPath: [] };
+        bus.emit('change', this.snapshot());
+        return {
+          ok: true,
+          type: 'selected',
+          message: '已选 ' + sources.length + ' 源，点相邻敌格进攻',
+          sources,
+          target: index,
+          combat: null,
+          affected: sources
+        };
+      }
+
+      // 空白、非相邻敌格：整个选择取消，源格兵力一格不动。
       this._clearSelection();
       bus.emit('change', this.snapshot());
       return { ok: false, type: 'cancelled', message: '已取消选择', sources: [], target: index, combat: null, affected: [] };
@@ -309,7 +332,7 @@
           return { ok: false, type: 'ignored', message: '兵源已达上限', affected: [] };
         }
         if (!Rules.canSourceAttack(cell.troops, cfg)) {
-          return { ok: false, type: 'invalid', message: '该格兵力不足，无法出兵', affected: [index] };
+          return { ok: false, type: 'invalid', message: this._lowTroopsMsg(cfg), affected: [index] };
         }
         sel.sources.push(index);
         sel.dragPath.push(index);
