@@ -865,6 +865,22 @@ console.log('\n15. 调兵（契约 §4.10）：守恒 / 封顶溢出 / 源清零
 }
 
 // ============================================================
+// 16. 版本号三处一致：VERSION 文件 == index.html 11 处 ?v= 去重值 == CONFIG.version（页面显示值来源）。
+{
+  const versionFile = fs.readFileSync(path.join(root, 'VERSION'), 'utf8').trim();
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const vMatches = html.match(/\?v=[^"&]*/g) || [];
+  const vValues = [...new Set(vMatches.map((s) => s.slice(3)))];
+  check(vMatches.length === 11, 'index.html 脚本 ?v= 共 11 处，实际 ' + vMatches.length);
+  check(vValues.length === 1 && vValues[0] === versionFile,
+    'index.html ?v= 去重值=' + (vValues[0] || '无') + ' 与 VERSION=' + versionFile + ' 一致');
+  check(CONFIG.version === versionFile,
+    'CONFIG.version=' + CONFIG.version + ' 与 VERSION=' + versionFile + ' 一致（页面版本小字取此值）');
+  const uiSrc = fs.readFileSync(path.join(root, 'js', 'ui.js'), 'utf8');
+  check(uiSrc.includes('app-version') && uiSrc.includes('CONFIG.version'), '设置面板版本小字由 CONFIG.version 注入');
+}
+
+// ============================================================
 console.log('\n========== 自检结果：' + pass + ' 通过，' + fail + ' 失败 ==========');
 if (fail > 0) {
   console.error('失败条目：');

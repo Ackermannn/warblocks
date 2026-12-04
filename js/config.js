@@ -9,6 +9,9 @@
   global.WB = global.WB || {};
 
   global.WB.CONFIG = {
+    // 版本号：与仓库根 VERSION 文件保持一致，由 tools/release/bump-version.sh 统一回填，不手改两处。
+    version: '1.0.0',
+
     // 棋盘几何：10 列 × 13 行 = 130 格，纯平地，第一版不做地形。
     board: {
       cols: 10,

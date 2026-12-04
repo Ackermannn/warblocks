@@ -277,12 +277,15 @@
           '<summary>实验项</summary>' +
           '<div class="note">evenSplit（按 130 格平分起步格数）为预留对照分支，当前版本不提供入口，不影响正式对局。</div>' +
         '</details>' +
+        '<div class="version-line">版本 <span id="app-version"></span></div>' +
         '<div id="overlay-actions">' +
           '<button class="btn" id="btn-clear-save">清除存档</button>' +
           '<button class="btn" id="btn-settings-close">关闭</button>' +
         '</div>'
       );
       var self = this;
+      var verEl = document.getElementById('app-version');
+      if (verEl) verEl.textContent = (WB.CONFIG && WB.CONFIG.version) || '';
       var saveCount = (typeof WB.Save !== 'undefined' && WB.Save.list) ? WB.Save.list().length : 0;
       var clearBtn = document.getElementById('btn-clear-save');
       clearBtn.disabled = saveCount === 0;
