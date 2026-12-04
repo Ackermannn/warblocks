@@ -70,15 +70,6 @@
       }
     },
 
-    /* dragEnd 结算结果：直接用 combat 字段拼战报，表现层不自行算攻防。 */
-    combatText: function (combat) {
-      if (!combat) return '';
-      if (combat.won) {
-        return '我方 ' + combat.attackTotal + ' 打 ' + combat.defend + '，破防进驻 ' + combat.garrison;
-      }
-      return combat.attackTotal + ' 打 ' + combat.defend + '，未能破防';
-    },
-
     /* ---------------- HUD ---------------- */
 
     sync: function (state) {

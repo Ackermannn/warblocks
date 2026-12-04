@@ -588,6 +588,97 @@ console.log('\n12. 首点必有效（线上阻断事故回归项）：新开局�
 }
 
 // ============================================================
+console.log('\n13. 稀疏事件文案：槽位单次抑制 / 常规攻下不弹 / 硬编码中文扫描');
+// ============================================================
+{
+  // 13.1 槽位每局单次抑制：同一势力同一槽第二次进攻不得再触发 S1。
+  WB.Game.newGame(901);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  const toasts = [];
+  const toastSpy = t => toasts.push(t);
+  WB.bus.on('toast', toastSpy);
+
+  const pair1 = findAttackPair(WB.Game);
+  if (pair1) {
+    WB.Game.beginDrag(pair1.source);
+    const r1 = WB.Game.dragEnd(pair1.target);
+    const notices1 = r1.copyNotices || [];
+    check(notices1.some(x => x.slot === 'S1' && x.factionId === 0), '首攻触发 S1（玩家 id=0），通知文本：' +
+      (notices1.find(x => x.slot === 'S1') ? notices1.find(x => x.slot === 'S1').text : '无'));
+
+    const pair2 = findAttackPair(WB.Game);
+    if (pair2) {
+      WB.Game.beginDrag(pair2.source);
+      const r2 = WB.Game.dragEnd(pair2.target);
+      const notices2 = r2.copyNotices || [];
+      check(!notices2.some(x => x.slot === 'S1' && x.factionId === 0), '同一势力 S1 每局只触发一次，第二击不再弹首攻');
+    } else {
+      check(false, '找到第二次进攻目标用于单次抑制断言');
+    }
+  } else {
+    check(false, '找到首个进攻目标用于槽位断言');
+  }
+
+  // 去重/轮换状态纯内存：不进 state 快照，也不进存档操作序列，不影响种子复现。
+  const snap = WB.Game.snapshot();
+  check(!('_copyFired' in snap) && !('copyFired' in snap), 'state 快照不含槽位去重内存态');
+  check(JSON.stringify(WB.Game.getOps()).indexOf('copyFired') === -1, '存档操作序列不含槽位去重内存态');
+
+  // 13.2 常规攻下不弹：旧战报（占领成功/进攻未果）不得经 bus 上屏；表现层源码不再对 combat 调战报 toast。
+  const battleReports = ['占领成功', '进攻未果'];
+  check(!toasts.some(t => battleReports.indexOf(t) !== -1), '常规攻下旧战报不进 bus toast（翻色/数字/脉冲走 render）');
+  const inputSrc = fs.readFileSync(path.join(root, 'js', 'input.js'), 'utf8');
+  check(/if \(!res\.combat && res\.message/.test(inputSrc), 'input.js 抬手处理只在非战斗结果上走消息 toast，combat 结果不弹战报');
+  check(!/combatText\(res\.combat\)/.test(inputSrc), 'input.js 不再调用 combatText 战报上屏');
+
+  // 13.3 硬编码中文扫描：叙事文案只允许落在 CONFIG.copy；其余业务文件不得出现叙事槽关键词或 {name}/{n} 占位符。
+  // CHROME_ALLOWLIST：既有的界面开关/反馈文案（非叙事填位），改动前需先把对应文案收进配置。
+  const jsDir = path.join(root, 'js');
+  const narrativeRe = /首城|危局|待定|填位/;
+  const chromeAllowlist = new Set(['<div class="switch-label">合击给 AI 使用']);
+  const violations = [];
+  for (const f of fs.readdirSync(jsDir).filter(x => x.endsWith('.js'))) {
+    if (f === 'config.js') continue;
+    const code = stripComments(fs.readFileSync(path.join(jsDir, f), 'utf8'));
+    const lits = code.match(/'[^']*'|"[^"]*"/g) || [];
+    for (const lit of lits) {
+      const inner = lit.slice(1, -1);
+      if (/[一-龥]/.test(inner) && narrativeRe.test(inner)) violations.push(f + '：' + inner);
+      if (/[一-龥]/.test(inner) && /破防|合击/.test(inner) && !chromeAllowlist.has(inner)) {
+        violations.push(f + '（叙事关键词散落在薄壳外）：' + inner);
+      }
+      // 占位符只能出现在薄壳；game.js 薄壳替换用的 '{name}'/'{n}' 裸字面量除外。
+      if (/\{(name|n)\}/.test(inner) && inner !== '{name}' && inner !== '{n}') {
+        violations.push(f + '（占位符散落在薄壳外）：' + inner);
+      }
+    }
+  }
+  check(violations.length === 0, '除 config.copy 薄壳外无叙事硬编码中文串/占位符' + (violations.length ? '：' + violations.join('；') : ''));
+
+  // 占位符白名单：copy 模板里除 {name}/{n} 外不得出现其它 {x}。
+  const slots = CONFIG.copy.slots;
+  const badPlaceholder = [];
+  const slotIds = Object.keys(slots);
+  for (const slot of slotIds) {
+    for (const fid of Object.keys(slots[slot])) {
+      const tpl = slots[slot][fid];
+      const phs = (tpl.match(/\{[a-zA-Z]+\}/g) || []).map(p => p.slice(1, -1));
+      if (phs.some(p => p !== 'name' && p !== 'n')) badPlaceholder.push(slot + '/' + fid + '：' + tpl);
+    }
+  }
+  check(badPlaceholder.length === 0, 'copy 模板占位符仅限 {name}/{n}' + (badPlaceholder.length ? '：' + badPlaceholder.join('；') : ''));
+
+  // 16 槽齐全：4 槽 × 势力 id 0..3。
+  const slotsOk = slotIds.length === 4 && slotIds.every(s => {
+    const ids = Object.keys(slots[s]).map(Number).sort((a, b) => a - b);
+    return ids.length === 4 && ids[0] === 0 && ids[3] === 3;
+  });
+  check(slotsOk, '16 条文案槽位齐全（S1/S2/S3/S4 × 势力 0..3）');
+
+  WB.bus.off('toast', toastSpy);
+}
+
+// ============================================================
 console.log('\n========== 自检结果：' + pass + ' 通过，' + fail + ' 失败 ==========');
 if (fail > 0) {
   console.error('失败条目：');

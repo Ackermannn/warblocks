@@ -41,6 +41,9 @@
     _aiQueue: [],
     _history: [],
     _settings: null,
+    // 文案槽位去重标记：纯内存态，不进 state 快照、不进存档序列，重放/换局各自重建。
+    _copyFired: null,
+    _lastCopyNotices: [],
 
     // ---------- 建局 ----------
 
@@ -87,6 +90,8 @@
       this._ops = [];
       this._aiQueue = [];
       this._history = [];
+      this._copyFired = {};
+      this._lastCopyNotices = [];
       this._settings = {
         initialCellsMode: cfg.start.initialCellsMode,
         comboForAI: cfg.combo.forAI
@@ -244,6 +249,7 @@
           sources: [],
           target: index,
           combat: result.combat,
+          copyNotices: result.copyNotices,
           affected: result.affected
         };
       }
@@ -433,6 +439,9 @@
     getOps() { return this._ops.slice(); },
     getSettings() { return JSON.parse(JSON.stringify(this._settings)); },
 
+    // 最近一次结算产生的文案通知（只读；内存态，不进快照与存档序列）。
+    lastCopyNotices() { return this._lastCopyNotices.slice(); },
+
     canUndo() { return this._history.length > 0; },
 
     // 回退一步玩家操作：弹出上一份快照与操作序列。撤销不影响确定性，被撤掉的操作不再进存档。
@@ -475,7 +484,42 @@
       return Number.isInteger(index) && index >= 0 && index < total;
     },
 
-    // 拖拽/点选共用的唯一结算路径。返回 { win, message, affected, combat }。
+    // 稀疏事件文案：每槽每势力每局最多触发一次；模板只从 CONFIG.copy 取，占位符仅 {name}/{n}。
+    // 去重标记存内存（this._copyFired），不写进 state、不进存档序列，换局/重放时随实例重建。
+    _fireCopy(slot, factionId, ctx) {
+      const cfg = global.WB.CONFIG;
+      const fired = this._copyFired[slot] || (this._copyFired[slot] = {});
+      if (fired[factionId]) return null;
+      const tpl = (cfg.copy.slots[slot] || {})[factionId];
+      if (!tpl) return null;
+      const faction = this.state.factions[factionId];
+      const name = faction ? faction.name : '';
+      const n = ctx && ctx.n != null ? ctx.n : '';
+      const text = tpl.replace('{name}', name).replace('{n}', String(n));
+      fired[factionId] = true;
+      bus.emit('toast', text);
+      return { slot, factionId, text };
+    },
+
+    // 结算后按槽位判定触发：S1 首攻 / S2 破防（成功占领）/ S3 合击（双源及以上）/ S4 危局。
+    _collectCopyNotices(sources, attackerId, won) {
+      const cfg = global.WB.CONFIG;
+      const notices = [];
+      const push = (slot, fid, ctx) => {
+        const notice = this._fireCopy(slot, fid, ctx);
+        if (notice) notices.push(notice);
+      };
+      push('S1', attackerId);
+      if (sources.length >= 2) push('S3', attackerId);
+      if (won) push('S2', attackerId);
+      for (const f of this.state.factions) {
+        if (f.alive && f.cellCount <= cfg.copy.dangerCells) push('S4', f.id, { n: f.cellCount });
+      }
+      this._lastCopyNotices = notices;
+      return notices;
+    },
+
+    // 拖拽/点选共用的唯一结算路径。返回 { win, message, affected, combat, copyNotices }。
     // combat 结构按契约 §4.7 定死，dragEnd 原样回传给表现层。
     _settleAttack(sources, target, attackerId) {
       const st = this.state;
@@ -513,7 +557,8 @@
           captured: true,
           defendersLeft: dst.troops
         };
-        return { win: true, message: '占领成功', affected, combat };
+        const copyNotices = this._collectCopyNotices(sources, attackerId, true);
+        return { win: true, message: '占领成功', affected, combat, copyNotices };
       }
 
       // 进攻未果：攻方交出的兵力损耗；守方按损耗削兵，owned 格至少留保底兵。
@@ -533,13 +578,21 @@
         captured: false,
         defendersLeft: dst.troops
       };
-      return { win: false, message: '进攻未果', affected, combat };
+      const copyNotices = this._collectCopyNotices(sources, attackerId, false);
+      return { win: false, message: '进攻未果', affected, combat, copyNotices };
     },
 
     _attackReply(result) {
       const st = this.state;
       const type = st.phase === 'over' ? 'gameover' : 'attacked';
-      return { ok: true, type, message: result.message, affected: result.affected };
+      return {
+        ok: true,
+        type,
+        message: result.message,
+        affected: result.affected,
+        combat: result.combat,
+        copyNotices: result.copyNotices
+      };
     },
 
     _clearSelection() {

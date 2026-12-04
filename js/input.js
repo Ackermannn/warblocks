@@ -144,12 +144,11 @@
       this._moved = false;
     },
 
-    /* 抬手结果：战报优先上屏；gameover 直接弹结算面板。tapCell 的结果也走这里上屏。 */
+    /* 抬手结果：常规攻下不弹战报文案（翻色/数字/脉冲由 render 走）；
+     * 稀疏事件叙事文案由逻辑层经 bus 的 toast 事件上屏；gameover 直接弹结算面板。 */
     _handleDragEnd: function (res) {
       if (!res) return;
-      if (res.combat && WB.UI) {
-        WB.UI.toast(WB.UI.combatText(res.combat));
-      } else if (res.message && WB.UI) {
+      if (!res.combat && res.message && WB.UI) {
         WB.UI.toast(res.message);
       }
       if (res.type === 'gameover' && WB.Game) {
