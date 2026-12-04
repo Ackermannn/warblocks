@@ -37,7 +37,7 @@
 
   /* 竖屏画板：手机上占满宽度；桌面下按 --app-max-w 居中，两侧是深色留白 */
   #app{
-    width:100%;max-width:var(--app-max-w);height:100dvh;
+    width:100%;max-width:min(var(--app-max-w),100vw);height:100dvh;
     background:var(--bg);display:flex;flex-direction:column;
     box-shadow:0 0 48px rgba(0,0,0,.55);
   }

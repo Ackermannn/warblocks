@@ -83,6 +83,9 @@
       }
       global.addEventListener('resize', function () { self.resize(); });
       this.resize();
+      // 首次测量时 HUD/字体尚未落位，stage 可用高度可能偏小；等一帧布局稳定后再算一次。
+      // 否则 RO 只盯 stage，stage 尺寸没变就不会重算，cell 会沿用偏早的值。
+      requestAnimationFrame(function () { self.resize(); });
     },
 
     /* 按舞台可用空间计算正方形格子尺寸并居中；格子必须正方形，禁止拉伸。

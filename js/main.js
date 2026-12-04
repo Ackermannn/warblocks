@@ -1,7 +1,9 @@
 /*
  * main.js — 表现层启动入口：初始化画布/UI/输入，订阅事件总线，驱动 AI 回合节拍。
- * 逻辑层文件尚未并行落地时，内置一份只读 mock 快照，保证双击 index.html
- * 就能独立渲染出完整对局画面；逻辑层就位后自动走真实 WB.Game，mock 不再生效。
+ *
+ * mock 已退场：真实 WB.Game 由 js/game.js 提供，本文件不再内置任何假数据/假回合。
+ * 若逻辑层缺席（仅开发期裸跑表现层），进入空壳占位：只画空盘与 HUD 占位，
+ * 不构造势力、不跑假战斗；tools/mock/ 下的快照只作静态参考，不在加载路径上。
  */
 (function (global) {
   'use strict';
@@ -24,116 +26,6 @@
     };
   }
 
-  /* ---------------- 内置 mock：仅用于表现层自检与独立演示 ---------------- */
-  function buildMockState() {
-    var cols = (WB.CONFIG.board && WB.CONFIG.board.cols) || 10;
-    var rows = (WB.CONFIG.board && WB.CONFIG.board.rows) || 13;
-    var cells = [];
-    var meta = [
-      { name: '我', color: '#e8a33d', isPlayer: true },
-      { name: '青营', color: '#4f8fc9' },
-      { name: '绿营', color: '#7fa86b' },
-      { name: '粉营', color: '#b97f9e' }
-    ];
-    var counts = [0, 0, 0, 0];
-    var troops = [0, 0, 0, 0];
-
-    // 确定性分区：只用行列公式生成归属，不接随机数，保证每次演示同一张图。
-    for (var y = 0; y < rows; y++) {
-      for (var x = 0; x < cols; x++) {
-        var i = y * cols + x;
-        var h = (x * 3 + y * 5 + (y > 6 ? 2 : 0)) % 10;
-        var owner = h < 3 ? 0 : h < 5 ? 1 : h < 8 ? 2 : h < 9 ? 3 : -1;
-        var t = 1 + ((i * 7 + 3) % 9);
-        cells.push({ i: i, x: x, y: y, owner: owner, troops: t, carry: 0, isCapital: false });
-        if (owner >= 0) { counts[owner]++; troops[owner] += t; }
-      }
-    }
-    meta.forEach(function (m, fid) {
-      var capital = cells.find(function (c) { return c.owner === fid; });
-      if (capital) capital.isCapital = true;
-    });
-
-    var factions = meta.map(function (m, fid) {
-      return {
-        id: fid, name: m.name, color: m.color, isPlayer: !!m.isPlayer, alive: true,
-        cellCount: counts[fid], troopsTotal: troops[fid], isPublicEnemy: fid === 2
-      };
-    });
-
-    return {
-      seed: 20261205,
-      turn: 7, maxTurn: 20, phase: 'player',
-      factions: factions, cells: cells,
-      selection: { sources: [], dragActive: false, dragPath: [] },
-      // 一条 AI 上一回合的合击记录：14、23 两源凑兵打 24（两源均与目标相邻）
-      threats: [{ factionId: 1, sources: [14, 23], target: 24, turn: 5 }],
-      publicEnemy: { factionId: 2, sinceTurn: 6 },
-      log: [], winner: null
-    };
-  }
-
-  function installMockGame() {
-    var state = buildMockState();
-    WB.Game = {
-      snapshot: function () { return JSON.parse(JSON.stringify(state)); },
-      newGame: function (seed) { state = buildMockState(); state.seed = seed; },
-      startWithCapital: function () { state.phase = 'player'; WB.bus.emit('change'); },
-      beginDrag: function (index) {
-        var cell = state.cells[index];
-        if (!cell || cell.owner !== 0) {
-          return { ok: false, type: 'invalid', message: '只能从己方格起手', sources: [], affected: [] };
-        }
-        state.selection = { sources: [index], dragActive: true, dragPath: [index] };
-        WB.bus.emit('change');
-        return { ok: true, type: 'begun', message: '', sources: [index], affected: [index] };
-      },
-      dragEnter: function (index) {
-        var sel = state.selection;
-        var cell = state.cells[index];
-        if (!cell || cell.owner !== 0) {
-          return { ok: true, type: 'rejected', added: false, reason: 'notOwn', message: '', sources: sel.sources };
-        }
-        if (sel.sources.length >= 2) {
-          return { ok: true, type: 'rejected', added: false, reason: 'full', message: '', sources: sel.sources };
-        }
-        sel.sources.push(index);
-        sel.dragPath.push(index);
-        WB.bus.emit('change');
-        return { ok: true, type: 'joined', added: true, reason: '', message: '', sources: sel.sources };
-      },
-      dragEnd: function (index) {
-        var sel = state.selection;
-        sel.dragActive = false;
-        sel.dragPath = [];
-        if (index === null) {
-          state.selection = { sources: [], dragActive: false, dragPath: [] };
-          return { ok: true, type: 'cancelled', message: '', sources: [], target: null, combat: null, affected: [] };
-        }
-        var cell = state.cells[index];
-        if (cell && cell.owner !== 0) {
-          // 演示态：落在敌格即判定进攻得手并翻色；真实结算以 rules.js 为准。
-          var defender = cell.owner;
-          state.cells[index].owner = 0;
-          WB.bus.emit('change');
-          var combat = {
-            attackerId: 0, defenderId: defender, sources: sel.sources,
-            attackTotal: 7, defend: 5, won: true, garrison: 2, captured: true, defendersLeft: 0
-          };
-          return { ok: true, type: 'attacked', message: '进攻得手', sources: [], target: index, combat: combat, affected: [index] };
-        }
-        state.selection = { sources: [], dragActive: false, dragPath: [] };
-        return { ok: true, type: 'selected', message: '', sources: sel.sources, target: null, combat: null, affected: [] };
-      },
-      // 兜底两点式：mock 下不主动使用，保留接口对齐契约。
-      tapCell: function () { return { type: 'invalid', ok: false, message: '演示数据：逻辑层尚未接入' }; },
-      aiStep: function () { return { done: true }; },
-      endTurn: function () { state.turn = Math.min(state.turn + 1, state.maxTurn); },
-      canUndo: function () { return false; },
-      undo: function () {}
-    };
-  }
-
   /* ---------------- 主流程 ---------------- */
   var Main = {
     _aiBusy: false,
@@ -142,9 +34,10 @@
 
     init: function () {
       ensureBus();
-      // 关键让位条件：真实逻辑已挂载（WB.Game 存在）就绝不安装 mock，
-      // 避免联调时两套回合循环各跑一遍。mock 仅在逻辑层缺席的单飞演示态生效。
-      if (typeof WB.Game === 'undefined') installMockGame();
+      // 逻辑层缺席时不安装任何假对局：下面的 refresh/restart 都会走空壳分支。
+      if (typeof WB.Game === 'undefined') {
+        console.warn('[warblocks] WB.Game 未挂载，表现层进入空壳占位，不可操作对局。');
+      }
 
       WB.Render.init(document.getElementById('board'));
       WB.UI.init();
@@ -171,7 +64,7 @@
     },
 
     refresh: function () {
-      var snap = WB.Game.snapshot();
+      var snap = (typeof WB.Game !== 'undefined' && WB.Game) ? WB.Game.snapshot() : null;
       if (!snap || snap.phase === 'idle') {
         var shell = this._emptyShell();
         WB.Render.draw(shell);
@@ -209,6 +102,7 @@
     },
 
     restart: function () {
+      if (typeof WB.Game === 'undefined' || !WB.Game) { this.refresh(); return; }
       var seed = this._loadSeed();
       this._saveSeed(seed);
       WB.Game.newGame(seed);

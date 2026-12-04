@@ -47,8 +47,10 @@
 
       var res = this._call('beginDrag', hit.index);
       // 逻辑层拒绝起手（点在不可选格上）就不进入拖拽态，避免出现粘住的连线。
+      // 原因优先按 reason 映射成中文提示；逻辑层只给 message 时退回 message 原文。
       if (res && res.ok === false) {
-        if (res.message) WB.UI.toast(res.message);
+        var text = res.reason ? WB.UI.reasonHint(res.reason) : res.message;
+        if (text) WB.UI.toast(text);
         return;
       }
 
