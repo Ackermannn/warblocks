@@ -1,3 +1,9 @@
 node_modules/
-tools/e2e/shots/*.txt
+
+# 冒烟产物：截图本地留着看，不进仓库
+tools/e2e/shots/
+
+# 日志与临时文件
+*.log
+*.txt.bak
 .tmp*
