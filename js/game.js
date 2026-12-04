@@ -293,20 +293,25 @@
         return { ok: true, type: 'sourceSelected', message: sel.sources.length === 1 ? '再点相邻敌格进攻，或滑过另一己方格合兵' : '已选两个兵源，点相邻敌格进攻', affected: [index] };
       }
 
-      // 点中立空白：整盘取消选择，不做结算。
+      // 中立空地：与兵源相邻则按目标占领；不相邻视为点空，整盘取消选择。
       if (cell.owner === -1) {
-        this._clearSelection();
-        bus.emit('change', this.snapshot());
-        return { ok: false, type: 'cancelled', message: '已取消选择', affected: [] };
-      }
-
-      // 敌方目标格
-      if (sel.sources.length === 0) {
-        return { ok: false, type: 'invalid', message: '先点一个己方格出兵', affected: [] };
-      }
-      const adjacent = sel.sources.some(s => Rules.isAdjacent(s, index, cfg));
-      if (!adjacent) {
-        return { ok: false, type: 'invalid', message: '只能进攻与兵源相邻的目标', affected: [] };
+        if (sel.sources.length === 0) {
+          return { ok: false, type: 'invalid', message: '先点一个己方格出兵', affected: [] };
+        }
+        if (!sel.sources.some(s => Rules.isAdjacent(s, index, cfg))) {
+          this._clearSelection();
+          bus.emit('change', this.snapshot());
+          return { ok: false, type: 'cancelled', message: '已取消选择', affected: [] };
+        }
+      } else {
+        // 敌方目标格
+        if (sel.sources.length === 0) {
+          return { ok: false, type: 'invalid', message: '先点一个己方格出兵', affected: [] };
+        }
+        const adjacent = sel.sources.some(s => Rules.isAdjacent(s, index, cfg));
+        if (!adjacent) {
+          return { ok: false, type: 'invalid', message: '只能进攻与兵源相邻的目标', affected: [] };
+        }
       }
       this._pushHistory();
       const result = this._settleAttack(sel.sources.slice(), index, PLAYER_ID);
@@ -569,9 +574,10 @@
 
       const winner = alive.reduce((a, b) => this._tiebreakBetter(b, a, cfg.turn.tiebreak) ? b : a, alive[0]);
 
-      // 记录是凭哪一项领先的：格数压过所有家才算凭格数，否则看兵力，再否则比编号。
+      // 记录是凭哪一项领先的：格数压过所有家算凭格数；格数打平的人里兵力更高算凭兵力；再否则比编号。
       const winsOnCells = alive.every(f => f.id === winner.id || winner.cellCount > f.cellCount);
-      const winsOnTroops = alive.every(f => f.id === winner.id || winner.troopsTotal > f.troopsTotal);
+      const tiedOnCells = alive.filter(f => f.id !== winner.id && f.cellCount === winner.cellCount);
+      const winsOnTroops = tiedOnCells.every(f => winner.troopsTotal > f.troopsTotal);
       const criterion = winsOnCells ? '格数' : (winsOnTroops ? '兵力' : '编号');
 
       st.winner = winner.id;
