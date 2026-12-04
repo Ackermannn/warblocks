@@ -16,7 +16,7 @@
     --text:#e8edf3;
     --text-dim:#9aa7b4;
     --line:#333e4a;
-    --accent:#38bdf8;        /* 己方主色：运行时由 main 从 CONFIG.faction.colors[0] 注入，与棋盘玩家色同源；此处仅作 JS 就绪前兜底 */
+    --accent:#f87171;        /* 己方主色：运行时由 main 从 CONFIG.faction.colors[0] 注入，与棋盘玩家色同源；此处仅作 JS 就绪前兜底 */
     --danger:#e0655a;        /* 公敌 / 警示色（暖砖红，不靠纯红绿单独传意） */
     --ok:#7fa86b;
     --app-max-w:430px;       /* 桌面视口下竖屏画板的最大宽度，两侧留白不拉宽 */
@@ -66,6 +66,14 @@
   }
   #endturn-btn.ready{color:#231a08;background:var(--accent);border-color:var(--accent);font-weight:600}
   #endturn-btn:disabled{opacity:.4;cursor:default}
+  /* 合击 / 调兵 两段式开关：当前模式一眼可辨，激活态用主色描出 */
+  #mode-switch{display:flex;gap:2px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px;padding:2px;align-self:flex-start}
+  .mode-btn{
+    font-size:12px;padding:6px 14px;border:0;background:transparent;color:var(--text-dim);
+    border-radius:7px;cursor:pointer;line-height:1;
+  }
+  .mode-btn.active{background:var(--accent);color:#231a08;font-weight:600}
+  .mode-btn:disabled{opacity:.45;cursor:default}
 
   /* 各方格数占比条：横向堆叠，段宽 = 格数 / 130 */
   #hud-bars{height:10px;border-radius:6px;overflow:hidden;display:flex;background:var(--panel-2)}
@@ -146,6 +154,10 @@
       </button>
       </div>
     </div>
+    <div id="mode-switch" role="group" aria-label="行动模式">
+      <button id="mode-attack" class="mode-btn active" type="button">合击</button>
+      <button id="mode-move" class="mode-btn" type="button">调兵</button>
+    </div>
     <div id="hud-bars"></div>
     <div id="hud-legend"></div>
     <div id="hud-hint"></div>
@@ -165,16 +177,16 @@
 <div id="toast"></div>
 
 <!-- 加载顺序即依赖顺序：逻辑层在前，表现层在后。全部为传统 script，file:// 下可用 -->
-<script src="js/config.js?v=1.0.0"></script>
-<script src="js/rng.js?v=1.0.0"></script>
-<script src="js/rules.js?v=1.0.0"></script>
-<script src="js/map.js?v=1.0.0"></script>
-<script src="js/ai.js?v=1.0.0"></script>
-<script src="js/save.js?v=1.0.0"></script>
-<script src="js/game.js?v=1.0.0"></script>
-<script src="js/render.js?v=1.0.0"></script>
-<script src="js/ui.js?v=1.0.0"></script>
-<script src="js/input.js?v=1.0.0"></script>
-<script src="js/main.js?v=1.0.0"></script>
+<script src="js/config.js?v=1.1.0"></script>
+<script src="js/rng.js?v=1.1.0"></script>
+<script src="js/rules.js?v=1.1.0"></script>
+<script src="js/map.js?v=1.1.0"></script>
+<script src="js/ai.js?v=1.1.0"></script>
+<script src="js/save.js?v=1.1.0"></script>
+<script src="js/game.js?v=1.1.0"></script>
+<script src="js/render.js?v=1.1.0"></script>
+<script src="js/ui.js?v=1.1.0"></script>
+<script src="js/input.js?v=1.1.0"></script>
+<script src="js/main.js?v=1.1.0"></script>
 </body>
 </html>

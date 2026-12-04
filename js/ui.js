@@ -25,6 +25,7 @@
     onEndTurn: null,       // 玩家回合结束，交棒 AI
     onClearSave: null,     // 设置面板：清除存档
     onInspect: null,
+    onModeChange: null,     // 合击 / 调兵 模式切换（纯会话态，不入存档/序列）
 
     els: null,
     _toastTimer: null,
@@ -42,7 +43,9 @@
         hint: document.getElementById('hud-hint'),
         toast: document.getElementById('toast'),
         settingsBtn: document.getElementById('settings-btn'),
-        endturnBtn: document.getElementById('endturn-btn')
+        endturnBtn: document.getElementById('endturn-btn'),
+        modeAttack: document.getElementById('mode-attack'),
+        modeMove: document.getElementById('mode-move')
       };
       var self = this;
       this.els.settingsBtn.addEventListener('click', function () { self.showSettings(); });
@@ -51,6 +54,25 @@
           if (typeof self.onEndTurn === 'function') self.onEndTurn();
         });
       }
+      if (this.els.modeAttack) {
+        this.els.modeAttack.addEventListener('click', function () {
+          if (typeof self.onModeChange === 'function') self.onModeChange('attack');
+        });
+      }
+      if (this.els.modeMove) {
+        this.els.modeMove.addEventListener('click', function () {
+          if (typeof self.onModeChange === 'function') self.onModeChange('move');
+        });
+      }
+    },
+
+    /* 同步两段开关高亮；moveAvailable=false 时调兵按钮标注本回合已用（按钮不禁用，可看提示）。 */
+    syncMode: function (mode, moveAvailable) {
+      if (!this.els.modeAttack || !this.els.modeMove) return;
+      this.els.modeAttack.classList.toggle('active', mode === 'attack');
+      this.els.modeMove.classList.toggle('active', mode === 'move');
+      this.els.modeMove.textContent = moveAvailable ? '调兵' : '调兵·已用';
+      this.els.modeMove.title = moveAvailable ? '' : '本回合调兵已用';
     },
 
     getLockedSettings: function () { return LOCKED; },
@@ -66,6 +88,9 @@
         case 'capitalPhase': return '请先从三个高亮候选格里选一个首都';
         case 'aiTurn': return '等对手行动结束';
         case 'gameOver': return '这局已经结束';
+        case 'oncePerTurn': return '本回合调兵已用';
+        case 'empty': return '源格没有兵力可调';
+        case 'same': return '源格与目标是同一格';
         default: return '无法并入';
       }
     },
@@ -143,7 +168,10 @@
           break;
         case 'player':
         default:
-          if (sources.length === 0) {
+          var moveMode = (WB.Main && typeof WB.Main.actionMode === 'function' && WB.Main.actionMode() === 'move');
+          if (moveMode) {
+            html = '调兵模式：先点一枚己方格，再点相邻己方格合并驻军。';
+          } else if (sources.length === 0) {
             html = '按住己方格起手；滑到相邻己方格可合兵，拖到相邻敌格进攻。';
           } else if (sources.length === 1) {
             html = '滑到相邻己方格可<strong>合兵</strong>，或拖到相邻敌格进攻。';

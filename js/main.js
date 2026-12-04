@@ -40,6 +40,8 @@
     _persistedOps: [],
     // 已落盘过的内部操作条数，用于算出自上次存档后新增了哪些 op。
     _persistedInternalCount: 0,
+    // 行动模式：'attack' 合击（默认）｜'move' 调兵。纯会话态，不写进存档与操作序列，重放不受影响。
+    _actionMode: 'attack',
 
     init: function () {
       ensureBus();
@@ -63,6 +65,7 @@
       WB.UI.onNewGame = function () { self.restart(); };
       WB.UI.onEndTurn = function () { self._pumpAi(); };
       WB.UI.onClearSave = function () { self._clearSave(); };
+      WB.UI.onModeChange = function (mode) { self.setActionMode(mode); };
 
       // 先建一局搭骨架（空壳态也能画空盘）；若存在未结束存档，再弹启动面板拦住直接开局。
       this.restart();
@@ -87,7 +90,7 @@
     // 主色（--accent）与棋盘玩家色取同一份 CONFIG.faction.colors[0]，不在样式表写死第二份。
     _applyAccent: function () {
       var palette = (WB.CONFIG.faction && WB.CONFIG.faction.colors) || [];
-      var playerColor = palette[0] || '#38bdf8';
+      var playerColor = palette[0] || '#f87171';
       document.documentElement.style.setProperty('--accent', playerColor);
     },
 
@@ -101,9 +104,22 @@
       }
       WB.Render.draw(snap);
       WB.UI.sync(snap);
+      var moveAvailable = !(WB.Game && WB.Game.moveUsedThisTurn && WB.Game.moveUsedThisTurn());
+      WB.UI.syncMode(this._actionMode, moveAvailable);
       // 重放走同步排水，此期间不挂异步定时器。
       if (snap.phase === 'aiTurn' && !this._restoring) this._pumpAi();
     },
+
+    /* 行动模式切换：仅会话态；不入存档、不进操作序列。切换后按本回合调兵是否已用刷新开关。 */
+    setActionMode: function (mode) {
+      if (mode !== 'attack' && mode !== 'move') return;
+      this._actionMode = mode;
+      var moveAvailable = !(WB.Game && WB.Game.moveUsedThisTurn && WB.Game.moveUsedThisTurn());
+      WB.UI.syncMode(mode, moveAvailable);
+      this.refresh();
+    },
+
+    actionMode: function () { return this._actionMode; },
 
     _subscribe: function () {
       WB.bus.on('change', function () { Main.refresh(); });

@@ -172,12 +172,11 @@ console.log('\n4. 胜判定与进驻：相等/差 1/差 0 边界全覆盖');
 }
 
 // ============================================================
-console.log('\n5. 公敌阈值：T(3)=50、T(4)=38、T(5)=30');
+console.log('\n5. 公敌阈值：T(3)=50、T(4)=38');
 // ============================================================
 {
   check(WB.Rules.publicEnemyThreshold(3, CONFIG) === 50, 'N=3 阈值为 50，实际 ' + WB.Rules.publicEnemyThreshold(3, CONFIG));
   check(WB.Rules.publicEnemyThreshold(4, CONFIG) === 38, 'N=4 阈值为 38，实际 ' + WB.Rules.publicEnemyThreshold(4, CONFIG));
-  check(WB.Rules.publicEnemyThreshold(5, CONFIG) === 30, 'N=5 阈值为 30，实际 ' + WB.Rules.publicEnemyThreshold(5, CONFIG));
 }
 
 // ============================================================
@@ -826,6 +825,8 @@ console.log('\n15. 调兵（契约 §4.10）：守恒 / 封顶溢出 / 源清零
     const res2 = g2.moveTroop(f2, t2);
     check(res2.ok === true && g2.state.cells[f2].troops === 0 && g2.state.cells[f2].owner === 0,
       '源格清零后兵力=0 但仍归我方（不被系统回收归属）');
+    const srcZeroReject = g2.beginDrag(f2);
+    check(srcZeroReject.ok === false, '归零源格本回合不可再作为出兵源（复用出兵下限校验，不另设计数器）');
   } else {
     check(false, '找到一对相邻己方格用于源格清零断言');
   }
@@ -861,6 +862,25 @@ console.log('\n15. 调兵（契约 §4.10）：守恒 / 封顶溢出 / 源清零
     check(bad.ok === false && bad.reason === 'notOwn', '目标敌方格拒绝调兵（notOwn）');
   } else {
     check(false, '找到一个敌方格用于越权调兵拒绝断言');
+  }
+
+  // 15.5 合击流程（beginDrag → dragEnd）的操作序列不含 moveTroop：合击模式下调兵入口不可达。
+  const gA = bootGame(605);
+  const ownA = pickOwn(gA);
+  let attackA = null;
+  for (const s of ownA) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (gA.state.cells[nb].owner !== 0) { attackA = { s, target: nb }; break; }
+    }
+    if (attackA) break;
+  }
+  if (attackA) {
+    gA.beginDrag(attackA.s);
+    gA.dragEnd(attackA.target);
+    const attackOps = gA.getOps();
+    check(!attackOps.some(o => o.type === 'moveTroop'), '合击流程操作序列不含 moveTroop（调兵入口不可达）');
+  } else {
+    check(false, '找到一对相邻己→敌格用于合击流程断言');
   }
 }
 

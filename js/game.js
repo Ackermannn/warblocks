@@ -525,6 +525,19 @@
       };
     },
 
+    // 本回合调兵是否已用（纯内存态，不进快照/存档）；供 HUD 置灰与提示。
+    moveUsedThisTurn() { return !!this._movedThisTurn; },
+
+    // 公开清选中：调兵成功后清掉源格高亮。
+    clearSelection() { this._clearSelection(); bus.emit('change', this.snapshot()); },
+
+    // 调兵模式下点选源格：只摆选中高亮，不进入合击拖拽态（表现层选中，规则层不改归属）。
+    selectSourceForMove(index) {
+      if (!this.state || this.state.phase !== 'player') return;
+      this.state.selection = { sources: [index], dragActive: false, dragPath: [] };
+      bus.emit('change', this.snapshot());
+    },
+
     // 已记录的玩家操作序列（存档用）。
     getOps() { return this._ops.slice(); },
     getSettings() { return JSON.parse(JSON.stringify(this._settings)); },

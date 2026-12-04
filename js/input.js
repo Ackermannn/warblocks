@@ -23,6 +23,8 @@
     _moved: false,
     _downX: 0,
     _downY: 0,
+    // 调兵模式下已选中的源格下标（纯交互态，不入存档/序列）。
+    _moveSource: null,
 
     bind: function (canvas) {
       this.canvas = canvas;
@@ -37,6 +39,11 @@
       // 防止部分移动浏览器在拖拽途中触发滚动、回弹或双击缩放。
       canvas.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
       canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+    },
+
+    /* 当前行动模式：'move' 调兵 / 否则合击。模式态在 Main，纯会话不入存档。 */
+    _isMoveMode: function () {
+      return !!(WB.Main && typeof WB.Main.actionMode === 'function' && WB.Main.actionMode() === 'move');
     },
 
     /* 当前阶段：逻辑层缺席时返回 null，按可点击处理。 */
@@ -62,6 +69,9 @@
 
       this._downIndex = hit.index;
       this._lastEntered = hit.index;
+
+      // 调兵模式不进入合击拖拽态：按下只记落点，抬手走调兵点选。
+      if (this._isMoveMode()) return;
 
       var res = this._call('beginDrag', hit.index);
       // 起手被拒不进拖拽态，避免出现粘住的连线。
@@ -124,6 +134,11 @@
       var slop = (WB.CONFIG.ui && WB.CONFIG.ui.tapSlop) || 10;
       var phase = this._phase();
       var livePhase = phase !== 'aiTurn' && phase !== 'over' && !this._blockingModal();
+      if (this._isMoveMode()) {
+        if (livePhase) this._handleMoveTap(this._downIndex);
+        this._resetTap();
+        return;
+      }
       if (this._downIndex !== null && livePhase && dx * dx + dy * dy <= slop * slop) {
         this._handleDragEnd(this._call('tapCell', this._downIndex));
       }
@@ -134,6 +149,7 @@
     _cancel: function () {
       if (this._dragging) this._call('dragEnd', null);
       this._resetTap();
+      this._moveSource = null;
       if (WB.Render) WB.Render.pointer.active = false;
     },
 
@@ -142,6 +158,43 @@
       this._downIndex = null;
       this._lastEntered = null;
       this._moved = false;
+    },
+
+    /* 调兵模式点选：先点己方格选中，再点相邻己方格调兵；非法目标给具体提示，不静默。 */
+    _handleMoveTap: function (index) {
+      var phase = this._phase();
+      if (phase !== 'player') {
+        var guard = this._call('beginDrag', -1); // 借阶段守卫拿阶段提示
+        if (guard && guard.message) WB.UI.toast(guard.message);
+        return;
+      }
+      if (index === null || index === undefined) { this._moveSource = null; return; }
+      var cell = WB.Game.state.cells[index];
+      if (!cell) return;
+      // 源格已失效（被夺走 / 回合切换）：清掉旧选中，按新点重新起手。
+      var srcCell = WB.Game.state.cells[this._moveSource];
+      if (!srcCell || srcCell.owner !== 0) { this._moveSource = null; this._call('clearSelection'); }
+      // 未选源格：仅己方格可作为源，点敌方/空格给提示。
+      if (this._moveSource === null) {
+        if (cell.owner !== 0) { WB.UI.toast(WB.UI.reasonHint('notOwn')); return; }
+        this._moveSource = index;
+        this._call('selectSourceForMove', index);
+        return;
+      }
+      // 再点当前源格：保持选中，不取消也不报错。
+      if (index === this._moveSource) return;
+      var res = this._call('moveTroop', this._moveSource, index);
+      this._moveSource = null;
+      if (res && res.type === 'moved') {
+        this._call('clearSelection');
+      } else if (res && res.reason) {
+        // 目标非法：清源高亮并给可辨识提示（不相邻 / 非己方 / 次数已用等）。
+        this._call('clearSelection');
+        WB.UI.toast(WB.UI.reasonHint(res.reason));
+        return;
+      }
+      if (res && res.message) WB.UI.toast(res.message);
+      if (res && res.type === 'gameover' && WB.Game) WB.UI.showGameOver(WB.Game.snapshot());
     },
 
     /* 抬手结果：常规攻下不弹战报文案（翻色/数字/脉冲由 render 走）；
@@ -164,10 +217,10 @@
       WB.Render.pointer.active = true;
     },
 
-    /* 统一兜底：逻辑层未接入（演示态）时静默返回，不抛错阻断交互。 */
-    _call: function (method, index) {
+    /* 统一兜底：逻辑层未接入（演示态）时静默返回，不抛错阻断交互。实参原样转发（moveTroop 需两个下标）。 */
+    _call: function (method) {
       if (!WB.Game || typeof WB.Game[method] !== 'function') return null;
-      return WB.Game[method](index);
+      return WB.Game[method].apply(WB.Game, Array.prototype.slice.call(arguments, 1));
     },
 
     /* 命中判定：按格中心归属——先按坐标折算行列，再校验是否落在该格矩形内；
