@@ -1,0 +1,1242 @@
+{
+  "seed": 20261205,
+  "turn": 7,
+  "maxTurn": 20,
+  "phase": "player",
+  "factions": [
+    {
+      "id": 0,
+      "name": "我",
+      "color": "#e8a33d",
+      "isPlayer": true,
+      "alive": true,
+      "cellCount": 39,
+      "troopsTotal": 185,
+      "isPublicEnemy": false
+    },
+    {
+      "id": 1,
+      "name": "青营",
+      "color": "#4f8fc9",
+      "isPlayer": false,
+      "alive": true,
+      "cellCount": 26,
+      "troopsTotal": 137,
+      "isPublicEnemy": false
+    },
+    {
+      "id": 2,
+      "name": "绿营",
+      "color": "#7fa86b",
+      "isPlayer": false,
+      "alive": true,
+      "cellCount": 39,
+      "troopsTotal": 202,
+      "isPublicEnemy": true
+    },
+    {
+      "id": 3,
+      "name": "粉营",
+      "color": "#b97f9e",
+      "isPlayer": false,
+      "alive": true,
+      "cellCount": 13,
+      "troopsTotal": 58,
+      "isPublicEnemy": false
+    }
+  ],
+  "cells": [
+    {
+      "i": 0,
+      "x": 0,
+      "y": 0,
+      "owner": 0,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": true
+    },
+    {
+      "i": 1,
+      "x": 1,
+      "y": 0,
+      "owner": 1,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": true
+    },
+    {
+      "i": 2,
+      "x": 2,
+      "y": 0,
+      "owner": 2,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": true
+    },
+    {
+      "i": 3,
+      "x": 3,
+      "y": 0,
+      "owner": -1,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 4,
+      "x": 4,
+      "y": 0,
+      "owner": 0,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 5,
+      "x": 5,
+      "y": 0,
+      "owner": 2,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 6,
+      "x": 6,
+      "y": 0,
+      "owner": 3,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": true
+    },
+    {
+      "i": 7,
+      "x": 7,
+      "y": 0,
+      "owner": 0,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 8,
+      "x": 8,
+      "y": 0,
+      "owner": 1,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 9,
+      "x": 9,
+      "y": 0,
+      "owner": 2,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 10,
+      "x": 0,
+      "y": 1,
+      "owner": 2,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 11,
+      "x": 1,
+      "y": 1,
+      "owner": 3,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 12,
+      "x": 2,
+      "y": 1,
+      "owner": 0,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 13,
+      "x": 3,
+      "y": 1,
+      "owner": 1,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 14,
+      "x": 4,
+      "y": 1,
+      "owner": 2,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 15,
+      "x": 5,
+      "y": 1,
+      "owner": 0,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 16,
+      "x": 6,
+      "y": 1,
+      "owner": 1,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 17,
+      "x": 7,
+      "y": 1,
+      "owner": 2,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 18,
+      "x": 8,
+      "y": 1,
+      "owner": -1,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 19,
+      "x": 9,
+      "y": 1,
+      "owner": 0,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 20,
+      "x": 0,
+      "y": 2,
+      "owner": 0,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 21,
+      "x": 1,
+      "y": 2,
+      "owner": 1,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 22,
+      "x": 2,
+      "y": 2,
+      "owner": 2,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 23,
+      "x": 3,
+      "y": 2,
+      "owner": -1,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 24,
+      "x": 4,
+      "y": 2,
+      "owner": 0,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 25,
+      "x": 5,
+      "y": 2,
+      "owner": 2,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 26,
+      "x": 6,
+      "y": 2,
+      "owner": 3,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 27,
+      "x": 7,
+      "y": 2,
+      "owner": 0,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 28,
+      "x": 8,
+      "y": 2,
+      "owner": 1,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 29,
+      "x": 9,
+      "y": 2,
+      "owner": 2,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 30,
+      "x": 0,
+      "y": 3,
+      "owner": 2,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 31,
+      "x": 1,
+      "y": 3,
+      "owner": 3,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 32,
+      "x": 2,
+      "y": 3,
+      "owner": 0,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 33,
+      "x": 3,
+      "y": 3,
+      "owner": 1,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 34,
+      "x": 4,
+      "y": 3,
+      "owner": 2,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 35,
+      "x": 5,
+      "y": 3,
+      "owner": 0,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 36,
+      "x": 6,
+      "y": 3,
+      "owner": 1,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 37,
+      "x": 7,
+      "y": 3,
+      "owner": 2,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 38,
+      "x": 8,
+      "y": 3,
+      "owner": -1,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 39,
+      "x": 9,
+      "y": 3,
+      "owner": 0,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 40,
+      "x": 0,
+      "y": 4,
+      "owner": 0,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 41,
+      "x": 1,
+      "y": 4,
+      "owner": 1,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 42,
+      "x": 2,
+      "y": 4,
+      "owner": 2,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 43,
+      "x": 3,
+      "y": 4,
+      "owner": -1,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 44,
+      "x": 4,
+      "y": 4,
+      "owner": 0,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 45,
+      "x": 5,
+      "y": 4,
+      "owner": 2,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 46,
+      "x": 6,
+      "y": 4,
+      "owner": 3,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 47,
+      "x": 7,
+      "y": 4,
+      "owner": 0,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 48,
+      "x": 8,
+      "y": 4,
+      "owner": 1,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 49,
+      "x": 9,
+      "y": 4,
+      "owner": 2,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 50,
+      "x": 0,
+      "y": 5,
+      "owner": 2,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 51,
+      "x": 1,
+      "y": 5,
+      "owner": 3,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 52,
+      "x": 2,
+      "y": 5,
+      "owner": 0,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 53,
+      "x": 3,
+      "y": 5,
+      "owner": 1,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 54,
+      "x": 4,
+      "y": 5,
+      "owner": 2,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 55,
+      "x": 5,
+      "y": 5,
+      "owner": 0,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 56,
+      "x": 6,
+      "y": 5,
+      "owner": 1,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 57,
+      "x": 7,
+      "y": 5,
+      "owner": 2,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 58,
+      "x": 8,
+      "y": 5,
+      "owner": -1,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 59,
+      "x": 9,
+      "y": 5,
+      "owner": 0,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 60,
+      "x": 0,
+      "y": 6,
+      "owner": 0,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 61,
+      "x": 1,
+      "y": 6,
+      "owner": 1,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 62,
+      "x": 2,
+      "y": 6,
+      "owner": 2,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 63,
+      "x": 3,
+      "y": 6,
+      "owner": -1,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 64,
+      "x": 4,
+      "y": 6,
+      "owner": 0,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 65,
+      "x": 5,
+      "y": 6,
+      "owner": 2,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 66,
+      "x": 6,
+      "y": 6,
+      "owner": 3,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 67,
+      "x": 7,
+      "y": 6,
+      "owner": 0,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 68,
+      "x": 8,
+      "y": 6,
+      "owner": 1,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 69,
+      "x": 9,
+      "y": 6,
+      "owner": 2,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 70,
+      "x": 0,
+      "y": 7,
+      "owner": 2,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 71,
+      "x": 1,
+      "y": 7,
+      "owner": 0,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 72,
+      "x": 2,
+      "y": 7,
+      "owner": 1,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 73,
+      "x": 3,
+      "y": 7,
+      "owner": 2,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 74,
+      "x": 4,
+      "y": 7,
+      "owner": -1,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 75,
+      "x": 5,
+      "y": 7,
+      "owner": 0,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 76,
+      "x": 6,
+      "y": 7,
+      "owner": 2,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 77,
+      "x": 7,
+      "y": 7,
+      "owner": 3,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 78,
+      "x": 8,
+      "y": 7,
+      "owner": 0,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 79,
+      "x": 9,
+      "y": 7,
+      "owner": 1,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 80,
+      "x": 0,
+      "y": 8,
+      "owner": 0,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 81,
+      "x": 1,
+      "y": 8,
+      "owner": 2,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 82,
+      "x": 2,
+      "y": 8,
+      "owner": 3,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 83,
+      "x": 3,
+      "y": 8,
+      "owner": 0,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 84,
+      "x": 4,
+      "y": 8,
+      "owner": 1,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 85,
+      "x": 5,
+      "y": 8,
+      "owner": 2,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 86,
+      "x": 6,
+      "y": 8,
+      "owner": 0,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 87,
+      "x": 7,
+      "y": 8,
+      "owner": 1,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 88,
+      "x": 8,
+      "y": 8,
+      "owner": 2,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 89,
+      "x": 9,
+      "y": 8,
+      "owner": -1,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 90,
+      "x": 0,
+      "y": 9,
+      "owner": 2,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 91,
+      "x": 1,
+      "y": 9,
+      "owner": 0,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 92,
+      "x": 2,
+      "y": 9,
+      "owner": 1,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 93,
+      "x": 3,
+      "y": 9,
+      "owner": 2,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 94,
+      "x": 4,
+      "y": 9,
+      "owner": -1,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 95,
+      "x": 5,
+      "y": 9,
+      "owner": 0,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 96,
+      "x": 6,
+      "y": 9,
+      "owner": 2,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 97,
+      "x": 7,
+      "y": 9,
+      "owner": 3,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 98,
+      "x": 8,
+      "y": 9,
+      "owner": 0,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 99,
+      "x": 9,
+      "y": 9,
+      "owner": 1,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 100,
+      "x": 0,
+      "y": 10,
+      "owner": 0,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 101,
+      "x": 1,
+      "y": 10,
+      "owner": 2,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 102,
+      "x": 2,
+      "y": 10,
+      "owner": 3,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 103,
+      "x": 3,
+      "y": 10,
+      "owner": 0,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 104,
+      "x": 4,
+      "y": 10,
+      "owner": 1,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 105,
+      "x": 5,
+      "y": 10,
+      "owner": 2,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 106,
+      "x": 6,
+      "y": 10,
+      "owner": 0,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 107,
+      "x": 7,
+      "y": 10,
+      "owner": 1,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 108,
+      "x": 8,
+      "y": 10,
+      "owner": 2,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 109,
+      "x": 9,
+      "y": 10,
+      "owner": -1,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 110,
+      "x": 0,
+      "y": 11,
+      "owner": 2,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 111,
+      "x": 1,
+      "y": 11,
+      "owner": 0,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 112,
+      "x": 2,
+      "y": 11,
+      "owner": 1,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 113,
+      "x": 3,
+      "y": 11,
+      "owner": 2,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 114,
+      "x": 4,
+      "y": 11,
+      "owner": -1,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 115,
+      "x": 5,
+      "y": 11,
+      "owner": 0,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 116,
+      "x": 6,
+      "y": 11,
+      "owner": 2,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 117,
+      "x": 7,
+      "y": 11,
+      "owner": 3,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 118,
+      "x": 8,
+      "y": 11,
+      "owner": 0,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 119,
+      "x": 9,
+      "y": 11,
+      "owner": 1,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 120,
+      "x": 0,
+      "y": 12,
+      "owner": 0,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 121,
+      "x": 1,
+      "y": 12,
+      "owner": 2,
+      "troops": 5,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 122,
+      "x": 2,
+      "y": 12,
+      "owner": 3,
+      "troops": 3,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 123,
+      "x": 3,
+      "y": 12,
+      "owner": 0,
+      "troops": 1,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 124,
+      "x": 4,
+      "y": 12,
+      "owner": 1,
+      "troops": 8,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 125,
+      "x": 5,
+      "y": 12,
+      "owner": 2,
+      "troops": 6,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 126,
+      "x": 6,
+      "y": 12,
+      "owner": 0,
+      "troops": 4,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 127,
+      "x": 7,
+      "y": 12,
+      "owner": 1,
+      "troops": 2,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 128,
+      "x": 8,
+      "y": 12,
+      "owner": 2,
+      "troops": 9,
+      "carry": 0,
+      "isCapital": false
+    },
+    {
+      "i": 129,
+      "x": 9,
+      "y": 12,
+      "owner": -1,
+      "troops": 7,
+      "carry": 0,
+      "isCapital": false
+    }
+  ],
+  "selection": {
+    "sources": [],
+    "dragActive": false,
+    "dragPath": []
+  },
+  "threats": [
+    {
+      "factionId": 1,
+      "sources": [
+        14,
+        23
+      ],
+      "target": 24,
+      "turn": 5
+    }
+  ],
+  "publicEnemy": {
+    "factionId": 2,
+    "sinceTurn": 6
+  },
+  "log": [],
+  "winner": null
+}

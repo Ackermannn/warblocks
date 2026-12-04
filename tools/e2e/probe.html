@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!--
+  probe.html —— 验收侧布局探针（只读，不进交付包）。
+  用法：chromium --headless --dump-dom "probe.html?w=390&h=844"
+  内嵌真 index.html，父页读取 iframe 内运行时尺寸与状态，把 JSON 写进 #result。
+  未捕获异常另由 smoke.sh 从 stderr 的 CONSOLE 行抓取。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#000}
+  iframe{border:0;display:block}
+  #result{position:fixed;left:0;top:0;white-space:pre;font-size:10px;color:#fff}
+</style>
+</head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<pre id="result">PENDING</pre>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var w = Number(q.get('w') || 390);
+  var h = Number(q.get('h') || 844);
+  var frame = document.getElementById('f');
+  frame.style.width = w + 'px';
+  frame.style.height = h + 'px';
+
+  var errors = [];
+  frame.addEventListener('load', function () {
+    setTimeout(function () {
+      var out = { viewport: { w: w, h: h }, errors: errors };
+      try {
+        var win = frame.contentWindow;
+        var doc = frame.contentDocument;
+        var de = doc.documentElement;
+        var board = doc.getElementById('board');
+        var r = board ? board.getBoundingClientRect() : null;
+        var txt = function (id) { var el = doc.getElementById(id); return el ? el.textContent : null; };
+        out.doc = {
+          scrollW: de.scrollWidth, clientW: de.clientWidth,
+          scrollH: de.scrollHeight, clientH: de.clientHeight
+        };
+        out.body = {
+          scrollW: doc.body.scrollWidth, clientW: doc.body.clientWidth,
+          scrollH: doc.body.scrollHeight, clientH: doc.body.clientHeight
+        };
+        out.board = r ? {
+          w: Math.round(r.width * 100) / 100,
+          h: Math.round(r.height * 100) / 100,
+          cellW: Math.round((r.width / 10) * 100) / 100,
+          cellH: Math.round((r.height / 13) * 100) / 100
+        } : null;
+        out.hud = { turn: txt('hud-turn'), mine: txt('hud-mine'), hint: txt('hud-hint') };
+        out.wbLoaded = typeof win.WB !== 'undefined';
+        out.stateNull = (win.WB && win.WB.Game) ? win.WB.Game.state === null : null;
+        try {
+          win.addEventListener('error', function (e) { errors.push(e.message || String(e)); });
+        } catch (e2) { /* 跨域时忽略，异常走 stderr 通道 */ }
+      } catch (e) {
+        out.accessError = String(e);
+      }
+      document.getElementById('result').textContent = 'RESULT ' + JSON.stringify(out);
+    }, 900);
+  });
+})();
+</script>
+</body>
+</html>

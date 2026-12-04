@@ -1,30 +1,17 @@
 /*
  * probe.cjs —— 验收侧 CDP 探针（不替代 tools/selftest.js）。
- * 用法：node probe.cjs <file://url> <port> <width> <height>
- * 拉起 headless chromium，连 DevTools Protocol，读取运行时布局指标与未捕获异常，
- * 以一行 JSON 打到 stdout；非零退出表示探针自身失败，不代表页面失败。
- *
+ * 用法：node probe.cjs <port>
+ * 浏览器由 smoke.sh 以 detach 方式拉起并就绪后，本脚本连 /json/list 找到 page，
+ * 直连其 WebSocket，读取运行时布局指标与未捕获异常，以一行 JSON 打到 stdout。
  * 只做只读探测：不修改页面状态，不调用任何游戏 API。
  */
 'use strict';
 
-const { spawn } = require('child_process');
 const http = require('http');
-const path = require('path');
 
-const url = process.argv[2];
-const port = Number(process.argv[3] || 9340);
-const width = Number(process.argv[4] || 390);
-const height = Number(process.argv[5] || 844);
+const port = Number(process.argv[2] || 9340);
 
-if (!url) {
-  console.error('usage: node probe.cjs <url> <port> <width> <height>');
-  process.exit(2);
-}
-
-const CHROMIUM = process.env.CHROMIUM_BIN || '/usr/local/bin/chromium';
-
-function getJson(p) {
+function httpGet(p) {
   return new Promise((resolve, reject) => {
     http.get({ host: '127.0.0.1', port, path: p }, (res) => {
       let buf = '';
@@ -59,71 +46,42 @@ const EXPR = `(() => {
   });
 })()`;
 
-async function waitForBrowser(tries) {
-  for (let i = 0; i < tries; i++) {
-    try { return await getJson('/json/version'); } catch (e) { await new Promise((r) => setTimeout(r, 300)); }
-  }
-  throw new Error('CDP 端口未就绪');
-}
-
 async function main() {
-  const args = [
-    '--headless=new', '--disable-gpu', '--no-sandbox',
-    '--remote-debugging-port=' + port,
-    '--window-size=' + width + ',' + height,
-    '--virtual-time-budget=2500',
-    url
-  ];
-  const child = spawn(CHROMIUM, args, { stdio: 'ignore' });
+  const list = await httpGet('/json/list');
+  const page = list.find((t) => t.type === 'page' && t.webSocketDebuggerUrl);
+  if (!page) throw new Error('list 中无 page target');
 
   const exceptions = [];
   const consoleErrors = [];
-  let ws = null;
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 
-  try {
-    await waitForBrowser(25);
-    const targets = await getJson('/json');
-    const page = targets.find((t) => t.type === 'page' && t.url.indexOf('index.html') !== -1) || targets.find((t) => t.type === 'page');
-    if (!page) throw new Error('未找到 page target');
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+    if (msg.method === 'Runtime.exceptionThrown') {
+      const e = msg.params.exceptionDetails;
+      exceptions.push((e.exception && (e.exception.description || e.exception.value)) || e.text || 'unknown');
+    }
+    if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+      consoleErrors.push(msg.params.args.map((a) => a.value || a.description || '').join(' '));
+    }
+  };
+  const send = (method, params) => new Promise((resolve) => {
+    const mid = ++id;
+    pending.set(mid, resolve);
+    ws.send(JSON.stringify({ id: mid, method, params: params || {} }));
+  });
 
-    ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
-
-    let id = 0;
-    const pending = new Map();
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
-      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-      if (msg.method === 'Runtime.exceptionThrown') {
-        const e = msg.params.exceptionDetails;
-        exceptions.push((e.exception && (e.exception.description || e.exception.value)) || e.text || 'unknown');
-      }
-      if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
-        consoleErrors.push(msg.params.args.map((a) => a.value || a.description || '').join(' '));
-      }
-    };
-    const send = (method, params) => new Promise((resolve) => {
-      const mid = ++id;
-      pending.set(mid, resolve);
-      ws.send(JSON.stringify({ id: mid, method, params: params || {} }));
-    });
-
-    await send('Runtime.enable');
-    await new Promise((r) => setTimeout(r, 600));
-    const res = await send('Runtime.evaluate', { expression: EXPR, returnByValue: true });
-    const metrics = JSON.parse(res.result.result.value || '{}');
-
-    const out = {
-      viewport: { width, height },
-      metrics,
-      exceptions,
-      consoleErrors
-    };
-    console.log(JSON.stringify(out));
-  } finally {
-    if (ws) { try { ws.close(); } catch (e) {} }
-    child.kill('SIGTERM');
-  }
+  await send('Runtime.enable');
+  await new Promise((r) => setTimeout(r, 500));
+  const res = await send('Runtime.evaluate', { expression: EXPR, returnByValue: true });
+  const raw = res.result && res.result.result ? res.result.result.value : null;
+  const metrics = raw ? JSON.parse(raw) : {};
+  console.log(JSON.stringify({ metrics, exceptions, consoleErrors }));
+  ws.close();
 }
 
 main().catch((e) => { console.error('probe failed:', e.message); process.exit(1); });
