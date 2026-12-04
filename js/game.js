@@ -465,7 +465,7 @@
         case 'capital': return { reason: 'capitalPhase', message: '请先从三个高亮候选格里选一个首都' };
         case 'aiTurn': return { reason: 'aiTurn', message: '等对手行动结束' };
         case 'over': return { reason: 'gameOver', message: '这局已经结束' };
-        default: return { reason: 'wrongPhase', message: '现在不是你的回合' };
+        default: return { reason: 'wrongPhase', message: '当前阶段不可操作' };
       }
     },
 
