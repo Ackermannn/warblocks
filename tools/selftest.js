@@ -679,6 +679,66 @@ console.log('\n13. 稀疏事件文案：槽位单次抑制 / 常规攻下不弹 
 }
 
 // ============================================================
+console.log('\n14. 出兵规则回归：1 兵格永不可出兵，attack_total<1 不进结算');
+// ============================================================
+{
+  // 规则层资格与胜判前置条件。
+  check(WB.Rules.canSourceAttack(1, CONFIG) === false, '规则层：1 兵格 canSourceAttack=false，永不可出兵');
+  check(WB.Rules.canSourceAttack(2, CONFIG) === true, '规则层：2 兵格 canSourceAttack=true');
+  check(WB.Rules.resolveAttack(0, 0, CONFIG).win === false, '规则层：attack_total=0、守军 0 不得判胜');
+  check(WB.Rules.resolveAttack(0, 3, CONFIG).win === false, '规则层：attack_total=0、守军 3 不得判胜');
+
+  // 14.1 1 兵格点选起手被拒（tap 兜底路径与拖拽路径同口径）。
+  WB.Game.newGame(911);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  const st1 = WB.Game.state;
+  const weak = st1.cells.find(c => c.owner === 0);
+  weak.troops = 1;
+  const weakTarget = WB.Rules.neighbors(weak.i, CONFIG).map(i => st1.cells[i]).find(c => c.owner === -1);
+  const tapRej = WB.Game.tapCell(weak.i);
+  check(tapRej.type === 'invalid' && /兵力不足/.test(tapRej.message || ''), '1 兵格 tapCell 选源返回 invalid 并给兵力不足提示');
+  const dragRej = WB.Game.beginDrag(weak.i);
+  check(dragRej.type === 'invalid' && dragRej.ok === false, '1 兵格 beginDrag 同样返回 invalid');
+
+  // 14.2 0 兵进攻 0 守军不得占领：源格/目标格一格不动。
+  const targetBefore = { troops: weakTarget.troops, owner: weakTarget.owner };
+  WB.Game.tapCell(weakTarget.i);
+  check(st1.cells[weakTarget.i].owner === targetBefore.owner &&
+    st1.cells[weakTarget.i].troops === targetBefore.troops, 'attack_total=0 打中立空格：目标格 owner/兵数不变，未被占领');
+  check(st1.cells[weak.i].troops === 1, '被拒进攻后源格兵力不动（仍为 1）');
+
+  // 14.3 ≥2 兵正常扩张：attack=floor(2/2)=1，进驻 max(1, 1-0)=1，公式对账。
+  WB.Game.newGame(912);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  const st2 = WB.Game.state;
+  const src2 = st2.cells.find(c => c.owner === 0 && c.troops === 2);
+  const tgt2 = WB.Rules.neighbors(src2.i, CONFIG).map(i => st2.cells[i]).find(c => c.owner === -1);
+  const srcBefore2 = src2.troops;
+  WB.Game.tapCell(src2.i);
+  const r2 = WB.Game.tapCell(tgt2.i);
+  check(r2.combat !== null && r2.combat.attackTotal === 1, '2 兵出兵 attack_total=floor(2/2)=1');
+  check(r2.combat.won === true && r2.combat.garrison === 1, '胜判成立，进驻 max(1, 1-0)=1');
+  check(st2.cells[tgt2.i].owner === 0 && st2.cells[tgt2.i].troops === 1, '目标格被占领并留 1 兵驻守');
+  check(st2.cells[src2.i].troops === srcBefore2 - 1, '源格实交 1 兵（2→1），不存在 0 兵生 1 兵');
+
+  // 14.4 不变量：单次出手新增格数不得超过出兵源数（单源出手最多占 1 格）。
+  WB.Game.newGame(913);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  const st3 = WB.Game.state;
+  const countOwn = () => st3.cells.filter(c => c.owner === 0).length;
+  const before3 = countOwn();
+  const pair3 = findAttackPair(WB.Game);
+  if (pair3) {
+    WB.Game.beginDrag(pair3.source);
+    WB.Game.dragEnd(pair3.target);
+    const gained = countOwn() - before3;
+    check(gained <= 1, '单次出手新增格数 ' + gained + ' ≤ 出兵源数（单源最多占 1 格）');
+  } else {
+    check(false, '找到一次可出手进攻用于新增格数不变量断言');
+  }
+}
+
+// ============================================================
 console.log('\n========== 自检结果：' + pass + ' 通过，' + fail + ' 失败 ==========');
 if (fail > 0) {
   console.error('失败条目：');
