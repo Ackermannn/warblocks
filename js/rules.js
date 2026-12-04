@@ -49,12 +49,12 @@
       return Math.floor(troops * cfg.attack.ratio);
     },
 
-    // 合兵下限：进入胜负结算的 attack_total 下限（契约 §2 attack.minAttackTotal，缺省 1）。
+    // 出兵下限：进入胜负结算的 attack_total 下限（契约 §2 attack.minAttackTotal，缺省 1）。
     minAttackTotal(cfg) {
       return cfg.attack.minAttackTotal != null ? cfg.attack.minAttackTotal : 1;
     },
 
-    // 出兵资格：格内兵力达到下限，且 floor(troops/2) ≥ 合兵下限；1 兵格永远不可出兵。
+    // 出兵资格：格内兵力达到下限，且 floor(troops/2) ≥ 出兵下限；1 兵格永远不可出兵。
     canSourceAttack(troops, cfg) {
       return troops >= cfg.attack.minAttackTroops && this.attackAmount(troops, cfg) >= this.minAttackTotal(cfg);
     },

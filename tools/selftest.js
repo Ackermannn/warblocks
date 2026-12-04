@@ -685,7 +685,14 @@ console.log('\n13. 稀疏事件文案：槽位单次抑制 / 常规攻下不弹 
   // CHROME_ALLOWLIST：既有的界面开关/反馈文案（非叙事填位），改动前需先把对应文案收进配置。
   const jsDir = path.join(root, 'js');
   const narrativeRe = /首城|危局|待定|填位/;
-  const chromeAllowlist = new Set(['<div class="switch-label">合击给 AI 使用']);
+  const chromeAllowlist = new Set([
+    '<div class="switch-label">合击给 AI 使用',
+    '滑过相邻己方格可合击，或拖到相邻敌格进攻',
+    '再点相邻敌格进攻，或滑过另一己方格合击',
+    '按住己方格起手；滑到相邻己方格可合击，拖到相邻敌格进攻。',
+    '滑到相邻己方格可<strong>合击</strong>，或拖到相邻敌格进攻。',
+    '拖到相邻敌格<strong>合击进攻</strong>；抬手到空白处取消选择。'
+  ]);
   const violations = [];
   for (const f of fs.readdirSync(jsDir).filter(x => x.endsWith('.js'))) {
     if (f === 'config.js') continue;

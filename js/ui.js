@@ -172,12 +172,12 @@
           if (moveMode) {
             html = '调兵模式：先点一枚己方格，再点相邻己方格合并驻军。';
           } else if (sources.length === 0) {
-            html = '按住己方格起手；滑到相邻己方格可合兵，拖到相邻敌格进攻。';
+            html = '按住己方格起手；滑到相邻己方格可合击，拖到相邻敌格进攻。';
           } else if (sources.length === 1) {
-            html = '滑到相邻己方格可<strong>合兵</strong>，或拖到相邻敌格进攻。';
+            html = '滑到相邻己方格可<strong>合击</strong>，或拖到相邻敌格进攻。';
           } else {
             // v1 双源上限：第二个源并入后直接提示落点
-            html = '拖到相邻敌格<strong>合兵进攻</strong>；抬手到空白处取消选择。';
+            html = '拖到相邻敌格<strong>合击进攻</strong>；抬手到空白处取消选择。';
           }
       }
       this.els.hint.innerHTML = html;

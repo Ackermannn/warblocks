@@ -152,7 +152,7 @@
       return {
         ok: true,
         type: 'begun',
-        message: '滑过相邻己方格可合兵，或拖到相邻敌格进攻',
+        message: '滑过相邻己方格可合击，或拖到相邻敌格进攻',
         sources: [index],
         affected: [index]
       };
@@ -343,7 +343,7 @@
         sel.dragPath.push(index);
         this._record({ type: 'tap', index });
         bus.emit('change', this.snapshot());
-        return { ok: true, type: 'sourceSelected', message: sel.sources.length === 1 ? '再点相邻敌格进攻，或滑过另一己方格合兵' : '已选两个兵源，点相邻敌格进攻', affected: [index] };
+        return { ok: true, type: 'sourceSelected', message: sel.sources.length === 1 ? '再点相邻敌格进攻，或滑过另一己方格合击' : '已选两个兵源，点相邻敌格进攻', affected: [index] };
       }
 
       // 中立空地：与兵源相邻则按目标占领；不相邻视为点空，整盘取消选择。
@@ -638,7 +638,7 @@
         if (amt > 0) { total += amt; commits.push({ s, amt }); }
       }
 
-      // 胜判前置硬条件：attack_total 低于合兵下限直接拒绝，禁止进入结算（源格/目标格一格不动）。
+      // 胜判前置硬条件：attack_total 低于出兵下限直接拒绝，禁止进入结算（源格/目标格一格不动）。
       if (total < Rules.minAttackTotal(cfg)) {
         return { win: false, invalid: true, message: '兵力不足，无法出兵', affected: sources.concat([target]), combat: null, copyNotices: [] };
       }
