@@ -106,6 +106,9 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       this.geo = { cell: cell, cols: COLS, rows: ROWS, ox: ox, oy: oy, w: boardW, h: boardH };
+
+      // 重置 canvas 宽高会清空已绘内容；布局变化后用保留的上一份快照补绘，避免棋盘被擦白。
+      if (this._lastState) this.draw(this._lastState);
     },
 
     geometry: function () { return this.geo; },
@@ -136,6 +139,7 @@
       var geo = this.geo;
       if (!geo) this.resize();
       this._stateCells = state.cells;
+      this._lastState = state;
 
       // 玩家势力 id：高亮己方、计算可攻目标时要用；找不到就默认 0，保证演示态不报错。
       var player = null;
