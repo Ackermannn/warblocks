@@ -32,16 +32,13 @@
       bg: '#12161c',
       neutral: '#39424d',
       neutralText: '#c3ccd6',
-      player: '#e8a33d',
-      playerText: '#231a08',
-      // 敌方配色池：青蓝 / 苔绿 / 藕粉 / 灰紫，彼此色相差拉开；
-      // 辅以描边与角标，避免色觉障碍者只靠红绿区分。
-      factionPool: ['#4f8fc9', '#7fa86b', '#b97f9e', '#8a90c9'],
+      // 势力身份填充色不在表现层另存：玩家与敌方一律取 state.factions[id].color，
+      // 其唯一来源是 CONFIG.faction.colors（见 config.js），与图例同源，禁止在此私藏第二份色板。
       enemyText: '#14191f',
       publicEnemy: '#e0655a',
       capital: '#f3f6f9',
       targetHint: 'rgba(232,237,243,0.92)',
-      // AI 威胁标记色：青绿，与己方琥珀、公敌砖红都拉开；形状上也与玩家源格不同
+      // AI 威胁标记色：青绿，与各方势力填充色、公敌砖红都拉开；形状上也与玩家源格不同
       threat: '#6fc3b8'
     }
   };
@@ -122,13 +119,16 @@
 
     geometry: function () { return this.geo; },
 
-    /* 势力取色：优先用 state 里 faction.color（逻辑层定色），缺失时回退到配色池。 */
+    /* 势力取色：优先用 state 里 faction.color（逻辑层定色）；缺失时按 id 回退到
+     * CONFIG.faction.colors 同一份色板，表现层不再自带敌方配色池。 */
     _factionColor: function (factionId, factions) {
       if (factions && factions[factionId] && factions[factionId].color) {
         return factions[factionId].color;
       }
-      var pool = C.ui.colors.factionPool;
-      return pool[((factionId % pool.length) + pool.length) % pool.length];
+      var palette = (C.faction && C.faction.colors) || [];
+      if (!palette.length) return '#888';
+      var i = ((factionId % palette.length) + palette.length) % palette.length;
+      return palette[i];
     },
 
     _center: function (index) {
@@ -179,10 +179,8 @@
         if (cell.owner === -1 || cell.owner === null || cell.owner === undefined) {
           fill = ui.colors.neutral;
           textColor = ui.colors.neutralText;
-        } else if (cell.owner === this._playerFactionId) {
-          fill = ui.colors.player;
-          textColor = ui.colors.playerText;
         } else {
+          // 玩家与敌方同走势力色板：玩家格不再另存颜色，图例与地图取同一份 f.color。
           fill = this._factionColor(cell.owner, state.factions);
           textColor = ui.colors.enemyText;
         }
@@ -245,9 +243,9 @@
           this._drawBrackets(gx, gy, geo.cell, ui.colors.targetHint, ui.targetBracket);
         }
 
-        // 选首都阶段：候选格高亮框（第一版无动画，静态双框即可）。
+        // 选首都阶段：候选格高亮框（第一版无动画，静态双框即可）；框色跟随玩家势力色。
         if (candidateSet[cell.i]) {
-          ctx.strokeStyle = ui.colors.player;
+          ctx.strokeStyle = this._factionColor(this._playerFactionId, state.factions);
           ctx.lineWidth = 2;
           this._roundRect(gx + inset + 3, gy + inset + 3, size - 6, size - 6, 4);
           ctx.stroke();
@@ -379,7 +377,7 @@
       var path = selection.dragPath || [];
       if (!path.length) return;
 
-      ctx.strokeStyle = ui.colors.player;
+      ctx.strokeStyle = this._factionColor(this._playerFactionId, state.factions);
       ctx.lineWidth = ui.dragLineWidth;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
