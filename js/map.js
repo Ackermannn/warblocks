@@ -153,11 +153,6 @@
       return Math.abs(ax - bx) + Math.abs(ay - by);
     },
 
-    _capitalOf(state) {
-      const cell = state.cells.find(c => c.isCapital);
-      return cell ? cell.i : -1;
-    },
-
     _recalc(state) {
       for (const f of state.factions) { f.cellCount = 0; f.troopsTotal = 0; }
       for (const c of state.cells) {

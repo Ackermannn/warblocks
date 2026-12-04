@@ -35,8 +35,10 @@
       let bestScore = -Infinity;
 
       for (const target of targets) {
-        // 凑兵源：与目标直接相邻的己方格（aiAdjacentOnly 限定）。
-        let sources = own.filter(s => global.WB.Rules.isAdjacent(s, target, cfg));
+        // 凑兵源：aiAdjacentOnly 开启时只取与目标直接相邻的己方格；关闭时才允许跨距离凑兵。
+        let sources = cfg.combo.aiAdjacentOnly
+          ? own.filter(s => global.WB.Rules.isAdjacent(s, target, cfg))
+          : own.slice();
         if (sources.length === 0) continue;
 
         // 不用合击时，每个源格各自成一次单源行动，逐个打分比较。

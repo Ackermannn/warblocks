@@ -613,7 +613,7 @@
     }
   };
 
-  // 撤销用：在一次会改变状态的玩家操作前存快照。第一版先保留接口，主流程暂不压栈。
+  // 撤销用：在一次会改变状态的玩家操作前存快照；undo 弹出上一份快照与操作序列。
   Game._pushHistory = function () {
     this._history.push({ state: this.snapshot(), ops: this._ops.slice() });
   };

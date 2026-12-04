@@ -294,42 +294,64 @@ function findAttackPair(game) {
   return null;
 }
 
+// AI 跑完一整轮：所有存活 AI 各出一次手。
+function runAiRound() {
+  while (true) {
+    const r = WB.Game.aiStep();
+    if (r.done) break;
+  }
+}
+
 // ============================================================
-console.log('\n7. 操作序列重放：同一序列重放最终快照与直接 API 打出的完全一致');
+console.log('\n7. 操作序列重放：多回合（含 AI 行动与兵力增长）重放后逐格快照一致');
 // ============================================================
 {
-  // 第一局：直接 API 打一串操作。
-  const A = bootGame(201);
-  const pairA = findAttackPair(A);
-  if (pairA) {
-    A.beginDrag(pairA.source);
-    A.dragEnd(pairA.target);
-  }
-  // 再来一次点选进攻，覆盖 tap 操作类型。
-  const pairA2 = findAttackPair(A);
-  if (pairA2) {
-    A.tapCell(pairA2.source);
-    A.tapCell(pairA2.target);
-  }
-  const ops = A.getOps();
-  const snapA = A.snapshot();
+  const SEED = 201;
+  const TURNS = 3;
 
-  // 第二局：由种子重建，按语义操作序列回放。
-  WB.Game.newGame(201);
+  // 原局：逐回合「玩家进攻 → AI 一轮 → 收尾」，存每回合快照。
+  WB.Game.newGame(SEED);
   WB.Game.startWithCapital(WB.Game.state.candidates[0]);
-  for (const op of ops) {
-    if (op.type === 'capital') {
-      WB.Game.startWithCapital(op.index);
-    } else if (op.type === 'drag') {
-      WB.Game.beginDrag(op.from);
-      for (const j of op.joined) WB.Game.dragEnter(j);
-      WB.Game.dragEnd(op.to);
-    } else if (op.type === 'tap') {
-      WB.Game.tapCell(op.index);
+  const snapsA = [WB.Game.snapshot()];
+  for (let t = 0; t < TURNS; t++) {
+    const pair = findAttackPair(WB.Game);
+    if (pair) {
+      WB.Game.beginDrag(pair.source);
+      WB.Game.dragEnd(pair.target);
     }
+    runAiRound();
+    WB.Game.endTurn();
+    snapsA.push(WB.Game.snapshot());
   }
-  const snapB = WB.Game.snapshot();
-  check(deepEqual(snapA, snapB), '重放后的快照与直接 API 对局逐格一致（含 owner/troops/计数/威胁）');
+  const ops = WB.Game.getOps();
+
+  // 重放：种子重建，玩家操作来自序列；AI 行动与增长由逻辑层确定性推导，节拍与原局对齐。
+  WB.Game.newGame(SEED);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  const snapsB = [WB.Game.snapshot()];
+  const playerOps = ops.filter(o => o.type !== 'capital');
+  let oi = 0;
+  for (let t = 0; t < TURNS; t++) {
+    if (oi < playerOps.length) {
+      const op = playerOps[oi++];
+      if (op.type === 'drag') {
+        WB.Game.beginDrag(op.from);
+        for (const j of op.joined) WB.Game.dragEnter(j);
+        WB.Game.dragEnd(op.to);
+      } else {
+        WB.Game.tapCell(op.index);
+      }
+    }
+    runAiRound();
+    WB.Game.endTurn();
+    snapsB.push(WB.Game.snapshot());
+  }
+
+  let matched = snapsA.length === snapsB.length;
+  for (let t = 0; t < snapsA.length && matched; t++) {
+    if (!deepEqual(snapsA[t], snapsB[t])) matched = false;
+  }
+  check(matched, '多回合重放后逐格快照一致（owner/troops/carry/计数/威胁逐项对齐）');
 }
 
 // ============================================================
