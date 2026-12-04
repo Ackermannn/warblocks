@@ -66,6 +66,13 @@ function pickOwn(game) {
 console.log('\n1. 可复现：同一种子重放地图与首都必须一致，换种子必须不同');
 // ============================================================
 {
+  // newGame 之前 snapshot 不得返回 null：给合法 idle 空壳，避免表现层读 snap.phase 抛错。
+  const idle = WB.Game.snapshot();
+  check(idle.phase === 'idle' && Array.isArray(idle.factions) && idle.factions.length === 0 &&
+    idle.cells.length === CONFIG.board.cols * CONFIG.board.rows &&
+    idle.cells.every(c => c.owner === -1),
+    'newGame 前 snapshot 返回 idle 空壳：factions 为空、130 格全中立');
+
   const A = bootGame(42);
   const ownerA = ownerSequence(A);
   const capA = capitals(A);
@@ -276,36 +283,33 @@ console.log('\n6. 拖拽与选择状态机（契约 §4.5 / §4.7 七条转移�
   check(r.type === 'cancelled', '点中立空白：取消当前选择，type=cancelled');
 }
 
+// 在己方领地中找一对「源格 + 与之直接相邻的非己方格」。
+function findAttackPair(game) {
+  const own = pickOwn(game);
+  for (const s of own) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (game.state.cells[nb].owner !== 0) return { source: s, target: nb };
+    }
+  }
+  return null;
+}
+
 // ============================================================
 console.log('\n7. 操作序列重放：同一序列重放最终快照与直接 API 打出的完全一致');
 // ============================================================
 {
   // 第一局：直接 API 打一串操作。
   const A = bootGame(201);
-  const ownA = pickOwn(A);
-  let targetA = null;
-  for (const s of ownA) {
-    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
-      if (A.state.cells[nb].owner !== 0) { targetA = nb; break; }
-    }
-    if (targetA !== null) break;
-  }
-  if (targetA !== null) {
-    A.beginDrag(ownA[0]);
-    A.dragEnd(targetA);
+  const pairA = findAttackPair(A);
+  if (pairA) {
+    A.beginDrag(pairA.source);
+    A.dragEnd(pairA.target);
   }
   // 再来一次点选进攻，覆盖 tap 操作类型。
-  const ownA2 = pickOwn(A);
-  let targetA2 = null;
-  for (const s of ownA2) {
-    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
-      if (A.state.cells[nb].owner !== 0) { targetA2 = nb; break; }
-    }
-    if (targetA2 !== null) break;
-  }
-  if (targetA2 !== null) {
-    A.tapCell(ownA2[0]);
-    A.tapCell(targetA2);
+  const pairA2 = findAttackPair(A);
+  if (pairA2) {
+    A.tapCell(pairA2.source);
+    A.tapCell(pairA2.target);
   }
   const ops = A.getOps();
   const snapA = A.snapshot();
