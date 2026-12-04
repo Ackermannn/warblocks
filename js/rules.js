@@ -74,7 +74,7 @@
       return { win, garrison };
     },
 
-    // 公敌阈值 T(N) = ceil(factor * 总格数 / N)。N=3→50、N=4→38、N=5→30（数值表 v2）。
+    // 公敌阈值 T(N) = ceil(factor * 总格数 / N)。N=3→50、N=4→38（数值表 v2）。
     publicEnemyThreshold(factionCount, cfg) {
       const total = cfg.board.cols * cfg.board.rows;
       return Math.ceil(cfg.publicEnemy.factor * total / factionCount);

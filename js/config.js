@@ -10,7 +10,7 @@
 
   global.WB.CONFIG = {
     // 版本号：与仓库根 VERSION 文件保持一致，由 tools/release/bump-version.sh 统一回填，不手改两处。
-    version: '1.0.0',
+    version: '1.1.0',
 
     // 棋盘几何：10 列 × 13 行 = 130 格，纯平地，第一版不做地形。
     board: {
@@ -18,14 +18,13 @@
       rows: 13
     },
 
-    // 势力配置。count 是默认人数，minCount/maxCount 供设置面板限幅。
-    // names/colors 按势力 id 顺序取，id=0 固定为玩家。
+    // 势力配置。count 是默认人数，minCount 供设置面板限幅。
+    // names/colors 按势力 id 顺序取，id=0 固定为玩家；定稿四势力：赤岩/青蔓/金蝗/蛛网。
     faction: {
       count: 4,
       minCount: 3,
-      maxCount: 5,
-      names: ['我', '赤军', '青军', '金军', '墨军'],
-      colors: ['#38bdf8', '#f87171', '#34d399', '#fbbf24', '#a78bfa']
+      names: ['赤岩', '青蔓', '金蝗', '蛛网'],
+      colors: ['#f87171', '#34d399', '#fbbf24', '#a78bfa']
     },
 
     start: {
