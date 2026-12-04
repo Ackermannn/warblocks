@@ -50,6 +50,7 @@
       WB.Render.init(document.getElementById('board'));
       WB.UI.init();
       WB.Input.bind(document.getElementById('board'));
+      this._applyAccent();
 
       this._subscribe();
       var self = this;
@@ -81,6 +82,13 @@
         selection: { sources: [], dragActive: false, dragPath: [] },
         threats: [], publicEnemy: null, winner: null
       };
+    },
+
+    // 主色（--accent）与棋盘玩家色取同一份 CONFIG.faction.colors[0]，不在样式表写死第二份。
+    _applyAccent: function () {
+      var palette = (WB.CONFIG.faction && WB.CONFIG.faction.colors) || [];
+      var playerColor = palette[0] || '#38bdf8';
+      document.documentElement.style.setProperty('--accent', playerColor);
     },
 
     refresh: function () {

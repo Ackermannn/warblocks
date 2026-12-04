@@ -7,7 +7,7 @@
     {
       "id": 0,
       "name": "我",
-      "color": "#e8a33d",
+      "color": "#38bdf8",
       "isPlayer": true,
       "alive": true,
       "cellCount": 39,
@@ -17,7 +17,7 @@
     {
       "id": 1,
       "name": "青营",
-      "color": "#4f8fc9",
+      "color": "#f87171",
       "isPlayer": false,
       "alive": true,
       "cellCount": 26,
@@ -27,7 +27,7 @@
     {
       "id": 2,
       "name": "绿营",
-      "color": "#7fa86b",
+      "color": "#34d399",
       "isPlayer": false,
       "alive": true,
       "cellCount": 39,
@@ -37,7 +37,7 @@
     {
       "id": 3,
       "name": "粉营",
-      "color": "#b97f9e",
+      "color": "#fbbf24",
       "isPlayer": false,
       "alive": true,
       "cellCount": 13,
