@@ -132,7 +132,7 @@
       if (cell.owner !== PLAYER_ID) {
         return { ok: false, type: 'invalid', message: '只能从自己的格子起手', sources: [], affected: [] };
       }
-      if (cell.troops < cfg.attack.minAttackTroops) {
+      if (!Rules.canSourceAttack(cell.troops, cfg)) {
         return { ok: false, type: 'invalid', message: '该格兵力不足，无法出兵', sources: [], affected: [] };
       }
       st.selection = { sources: [index], dragActive: true, dragPath: [index] };
@@ -238,6 +238,14 @@
 
       if (canAttack) {
         const result = this._settleAttack(sources, index, PLAYER_ID);
+        if (result.invalid) {
+          this._clearSelection();
+          bus.emit('change', this.snapshot());
+          return {
+            ok: false, type: 'invalid', message: result.message,
+            sources: [], target: index, combat: null, copyNotices: [], affected: result.affected
+          };
+        }
         this._clearSelection();
         this._record({ type: 'drag', from: sources[0], joined: sources.slice(1), to: index });
         bus.emit('change', this.snapshot());
@@ -300,6 +308,9 @@
         if (sel.sources.length >= cfg.combo.maxSources) {
           return { ok: false, type: 'ignored', message: '兵源已达上限', affected: [] };
         }
+        if (!Rules.canSourceAttack(cell.troops, cfg)) {
+          return { ok: false, type: 'invalid', message: '该格兵力不足，无法出兵', affected: [index] };
+        }
         sel.sources.push(index);
         sel.dragPath.push(index);
         this._record({ type: 'tap', index });
@@ -329,6 +340,11 @@
       }
       this._pushHistory();
       const result = this._settleAttack(sel.sources.slice(), index, PLAYER_ID);
+      if (result.invalid) {
+        this._clearSelection();
+        bus.emit('change', this.snapshot());
+        return this._attackReply(result);
+      }
       this._clearSelection();
       this._record({ type: 'tap', index });
       bus.emit('change', this.snapshot());
@@ -533,6 +549,11 @@
         if (amt > 0) { total += amt; commits.push({ s, amt }); }
       }
 
+      // 胜判前置硬条件：attack_total 低于合兵下限直接拒绝，禁止进入结算（源格/目标格一格不动）。
+      if (total < Rules.minAttackTotal(cfg)) {
+        return { win: false, invalid: true, message: '兵力不足，无法出兵', affected: sources.concat([target]), combat: null, copyNotices: [] };
+      }
+
       const dst = cells[target];
       const defenderId = dst.owner;
       const defendBefore = dst.troops;
@@ -584,6 +605,9 @@
 
     _attackReply(result) {
       const st = this.state;
+      if (result.invalid) {
+        return { ok: false, type: 'invalid', message: result.message, affected: result.affected, combat: null, copyNotices: [] };
+      }
       const type = st.phase === 'over' ? 'gameover' : 'attacked';
       return {
         ok: true,
