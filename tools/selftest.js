@@ -464,12 +464,24 @@ console.log('\n9.5 玩家色独立：玩家不与敌方势力表共用色板索�
     '玩家色取独立 CONFIG.player.color=' + CONFIG.player.color + '，实际 ' + (me && me.color));
   check(me && me.name === CONFIG.player.name, '玩家名取 CONFIG.player.name（' + CONFIG.player.name + '）');
   const ai = fac.filter(f => !f.isPlayer);
+
+  // 启用集长度 = count - 1；名池/色板同下标逐项一一对应（预留第 4 家不启用）。
+  const enabledNames = CONFIG.faction.names.slice(0, CONFIG.faction.count - 1);
+  const enabledColors = CONFIG.faction.colors.slice(0, CONFIG.faction.count - 1);
+  check(ai.length === CONFIG.faction.count - 1,
+    '启用集长度=' + ai.length + ' = count-1=' + (CONFIG.faction.count - 1));
+  let mapped = true;
+  ai.forEach((f, i) => {
+    if (f.name !== enabledNames[i] || f.color !== enabledColors[i]) mapped = false;
+  });
+  check(mapped, '启用集名单与色板逐项对应：' + enabledNames.map((n, i) => n + '→' + enabledColors[i]).join('、'));
+
   const clash = ai.filter(f => f.color === CONFIG.player.color);
-  check(clash.length === 0, '玩家色与每个敌方势力色两两不同（无撞色）');
+  check(clash.length === 0, '玩家色不在启用集内，且与每个敌方势力色两两不同（无撞色）');
   check(fac[0] && fac[0].isPlayer, '图例条目置顶：玩家排在势力表第一位');
-  // 图例条目数 = 玩家 1 + 敌方势力数（势力数不含玩家口径下即 +1）。
-  check(fac.length === ai.length + 1,
-    '图例条目数=' + fac.length + ' = 敌方势力 ' + ai.length + ' + 玩家 1');
+  // 图例条目数 = count（敌方 count-1 + 玩家 1）。
+  check(fac.length === CONFIG.faction.count,
+    '图例条目数=' + fac.length + ' = count=' + CONFIG.faction.count + '（3 敌方 + 我）');
 }
 
 // ============================================================

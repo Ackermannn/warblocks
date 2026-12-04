@@ -10,7 +10,7 @@
 
   global.WB.CONFIG = {
     // 版本号：与仓库根 VERSION 文件保持一致，由 tools/release/bump-version.sh 统一回填，不手改两处。
-    version: '1.1.1',
+    version: '1.1.2',
 
     // 棋盘几何：10 列 × 13 行 = 130 格，纯平地，第一版不做地形。
     board: {
@@ -25,12 +25,13 @@
     },
 
     // 敌方势力配置。count 含玩家；minCount 供设置面板限幅。
-    // names/colors 按敌方势力顺序取（对应 faction id 1..3）；id=0 玩家取上面的 player 字段。
+    // 四势力名池：默认启用前 count-1 家（赤岩/青蔓/金蝗），蛛网为第 4 家 AI 预留，
+    // 随 N=5 模式回归启用；建势力严格按 names/colors 同下标 slice(0, count-1) 取，禁止单独前移补位。
     faction: {
       count: 4,
       minCount: 3,
-      names: ['青蔓', '金蝗', '蛛网'],
-      colors: ['#34d399', '#fbbf24', '#a78bfa']
+      names: ['赤岩', '青蔓', '金蝗', '蛛网'],
+      colors: ['#f87171', '#34d399', '#fbbf24', '#a78bfa']
     },
 
     start: {
