@@ -1,7 +1,12 @@
 /*
  * input.js — 表现层：指针/触屏 → 格下标 → 逻辑层拖拽 API。
  * 主路径走 beginDrag / dragEnter / dragEnd（契约 §4.7 定死签名）；
- * tapCell 为兜底两点式，保留给桌面鼠标与无障碍场景，本文件不主动调用。
+ * tapCell 是点击兜底：首都选择、点选/撤回兵源都走它。
+ *
+ * 指针分两类手势：
+ * - 按下就起手成功 → 进入拖拽态，抬手走 dragEnd 结算；
+ * - 起手被拒（最典型是首都期还没到玩家回合）→ 不进拖拽态，抬手时若位移小于
+ *   tapSlop 就按一次点击走 tapCell，避免首都候选格点不动。
  * 拖拽期间锁死页面滚动回弹；拖出棋盘再拖回来不丢拖拽状态。
  */
 (function (global) {
@@ -34,23 +39,41 @@
       canvas.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
     },
 
+    /* 当前阶段：逻辑层缺席时返回 null，按可点击处理。 */
+    _phase: function () {
+      return (WB.Game && WB.Game.state) ? WB.Game.state.phase : null;
+    },
+
+    /* 阻断模态：开始 / 结算 / 设置面板打开时，棋盘点击一律静默忽略；
+     * 首都说明卡是 pointer-events:none 的提示层，卡片外区域仍要能点选首都，故不在此列。 */
+    _blockingModal: function () {
+      var kind = WB.UI && WB.UI._panelKind;
+      return kind === 'settings' || kind === 'start' || kind === 'over';
+    },
+
     /* 按下：命中格才起手；起手高亮由逻辑层改 state 后 emit change，render 重绘。 */
     _onDown: function (e) {
       var hit = this.hitTest(e.clientX, e.clientY);
       this._downX = e.clientX;
       this._downY = e.clientY;
       this._moved = false;
-      if (!hit) return;
+      if (!hit) { this._downIndex = null; return; }
+      if (this._blockingModal()) { this._downIndex = null; return; }
 
       this._downIndex = hit.index;
       this._lastEntered = hit.index;
 
       var res = this._call('beginDrag', hit.index);
-      // 逻辑层拒绝起手（点在不可选格上）就不进入拖拽态，避免出现粘住的连线。
-      // 原因优先按 reason 映射成中文提示；逻辑层只给 message 时退回 message 原文。
+      // 起手被拒不进拖拽态，避免出现粘住的连线。
       if (res && res.ok === false) {
-        var text = res.reason ? WB.UI.reasonHint(res.reason) : res.message;
-        if (text) WB.UI.toast(text);
+        // 阶段不对（首都期 / AI 回合 / 结算）不在这里抢文案：抬手时 tapCell 会给
+        // 对应阶段的正确提示（如“请从三个候选格中选择首都”），这里弹“不是我的回合”是误导。
+        var phaseReasons = { wrongPhase: 1, capitalPhase: 1, aiTurn: 1, gameOver: 1 };
+        var phaseBlocked = phaseReasons[res.reason] || /回合|阶段/.test(res.message || '');
+        if (!phaseBlocked) {
+          var text = res.reason ? WB.UI.reasonHint(res.reason) : res.message;
+          if (text) WB.UI.toast(text);
+        }
         return;
       }
 
@@ -80,33 +103,48 @@
       }
     },
 
-    /* 抬手：落在哪格交给 dragEnd 统一结算；落在棋盘外按取消处理。 */
+    /* 抬手：拖拽态走 dragEnd 结算；未进入拖拽态且位移很小，按点击走 tapCell。 */
     _onUp: function (e) {
-      if (!this._dragging) return;
-      this._dragging = false;
-      WB.Render.pointer.active = false;
+      if (this._dragging) {
+        this._dragging = false;
+        WB.Render.pointer.active = false;
 
-      var hit = this.hitTest(e.clientX, e.clientY);
-      var index = hit ? hit.index : null;
-      var res = this._call('dragEnd', index);
-      this._handleDragEnd(res);
+        var hit = this.hitTest(e.clientX, e.clientY);
+        var index = hit ? hit.index : null;
+        var res = this._call('dragEnd', index);
+        this._handleDragEnd(res);
+        this._resetTap();
+        return;
+      }
 
-      this._downIndex = null;
-      this._lastEntered = null;
-      this._moved = false;
+      // 点击兜底：按下与抬起几乎同点，视为一次点按。AI 行动中 / 已结算的棋盘静默忽略，
+      // 不弹“不是我的回合”；首都期与玩家回合交给 tapCell 判定并上屏正确提示。
+      var dx = e.clientX - this._downX;
+      var dy = e.clientY - this._downY;
+      var slop = (WB.CONFIG.ui && WB.CONFIG.ui.tapSlop) || 10;
+      var phase = this._phase();
+      var livePhase = phase !== 'aiTurn' && phase !== 'over' && !this._blockingModal();
+      if (this._downIndex !== null && livePhase && dx * dx + dy * dy <= slop * slop) {
+        this._handleDragEnd(this._call('tapCell', this._downIndex));
+      }
+      this._resetTap();
     },
 
     /* 拖拽被中断（如来电切后台）：整盘取消，不留半截选中态。 */
     _cancel: function () {
       if (this._dragging) this._call('dragEnd', null);
+      this._resetTap();
+      if (WB.Render) WB.Render.pointer.active = false;
+    },
+
+    _resetTap: function () {
       this._dragging = false;
       this._downIndex = null;
       this._lastEntered = null;
       this._moved = false;
-      if (WB.Render) WB.Render.pointer.active = false;
     },
 
-    /* 抬手结果：战报优先上屏；gameover 直接弹结算面板。 */
+    /* 抬手结果：战报优先上屏；gameover 直接弹结算面板。tapCell 的结果也走这里上屏。 */
     _handleDragEnd: function (res) {
       if (!res) return;
       if (res.combat && WB.UI) {

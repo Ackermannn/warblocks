@@ -119,7 +119,8 @@
         return { ok: false, type: 'invalid', message: '格子下标越界', sources: [], affected: [] };
       }
       if (!st || st.phase !== 'player') {
-        return { ok: false, type: 'invalid', message: '现在不是你的回合', sources: [], affected: [] };
+        const g = this._phaseGuard(st);
+        return { ok: false, type: 'ignored', reason: g.reason, message: g.message, sources: [], affected: [] };
       }
       const cfg = global.WB.CONFIG;
       const cell = st.cells[index];
@@ -144,7 +145,8 @@
     dragEnter(index) {
       const st = this.state;
       if (!st || st.phase !== 'player') {
-        return { ok: false, type: 'ignored', added: false, reason: 'wrongPhase', message: '', sources: [] };
+        const g = this._phaseGuard(st);
+        return { ok: false, type: 'ignored', added: false, reason: g.reason, message: g.message, sources: [] };
       }
       if (!st.selection.dragActive) {
         // 非拖拽态不隐式起手（契约 §4.7）。
@@ -191,6 +193,10 @@
       const st = this.state;
       if (!st) {
         return { ok: false, type: 'invalid', message: '对局尚未开始', sources: [], target: null, combat: null, affected: [] };
+      }
+      if (st.phase !== 'player') {
+        const g = this._phaseGuard(st);
+        return { ok: false, type: 'ignored', reason: g.reason, message: g.message, sources: [], target: this._inBoard(index) ? index : null, combat: null, affected: [] };
       }
       const sel = st.selection;
       if (!sel.dragActive) {
@@ -266,8 +272,10 @@
         return { ok: false, type: 'invalid', message: '请从三个候选格中选择首都', affected: [] };
       }
 
-      const play = this._stateForPlay();
-      if (!play) return { ok: false, type: 'ignored', message: '现在不是你的回合', affected: [] };
+      if (st.phase !== 'player') {
+        const g = this._phaseGuard(st);
+        return { ok: false, type: 'ignored', reason: g.reason, message: g.message, affected: [] };
+      }
 
       const cfg = global.WB.CONFIG;
       const cell = st.cells[index];
@@ -353,7 +361,10 @@
 
     endTurn() {
       const st = this.state;
-      if (!st || st.phase === 'over') return;
+      if (!st) return { ok: false, type: 'ignored', reason: 'wrongPhase', message: '对局尚未开始' };
+      // 合法入口只有 player（玩家收尾）与 aiTurn（AI 一轮结束后收尾）；其余阶段一律忽略。
+      if (st.phase === 'over') return { ok: false, type: 'ignored', reason: 'gameOver', message: '这局已经结束' };
+      if (st.phase === 'capital') return { ok: false, type: 'ignored', reason: 'capitalPhase', message: '请先从三个高亮候选格里选一个首都' };
 
       this._evaluatePublicEnemy();
 
@@ -374,6 +385,7 @@
         bus.emit('turnStart', { turn: st.turn });
       }
       bus.emit('change', this.snapshot());
+      return { ok: true, type: 'turnEnded' };
     },
 
     // ---------- 快照 / 回放 / 撤销 ----------
@@ -425,12 +437,17 @@
 
     // 回退一步玩家操作：弹出上一份快照与操作序列。撤销不影响确定性，被撤掉的操作不再进存档。
     undo() {
+      if (!this.state) return { ok: false, type: 'ignored', reason: 'wrongPhase', message: '对局尚未开始' };
+      if (this.state.phase !== 'player') {
+        const g = this._phaseGuard(this.state);
+        return { ok: false, type: 'ignored', reason: g.reason, message: g.message };
+      }
       const prev = this._history.pop();
-      if (!prev) return false;
+      if (!prev) return { ok: false, type: 'ignored', reason: 'wrongPhase', message: '没有可撤销的操作' };
       this.state = prev.state;
       this._ops = prev.ops;
       bus.emit('change', this.snapshot());
-      return true;
+      return { ok: true, type: 'undone' };
     },
 
     // ---------- 内部实现 ----------
@@ -438,6 +455,18 @@
     _stateForPlay() {
       const st = this.state;
       return st && st.phase === 'player' ? st : null;
+    },
+
+    // 非玩家阶段的统一守卫：按当前阶段给 reason 与中文提示，避免通用文案掩盖真实阶段。
+    // 新增 reason：capitalPhase / aiTurn / gameOver；其余异常状态回退 wrongPhase。
+    _phaseGuard(st) {
+      if (!st) return { reason: 'wrongPhase', message: '对局尚未开始' };
+      switch (st.phase) {
+        case 'capital': return { reason: 'capitalPhase', message: '请先从三个高亮候选格里选一个首都' };
+        case 'aiTurn': return { reason: 'aiTurn', message: '等对手行动结束' };
+        case 'over': return { reason: 'gameOver', message: '这局已经结束' };
+        default: return { reason: 'wrongPhase', message: '现在不是你的回合' };
+      }
     },
 
     // 下标合法性：必须是 0..总格数-1 的整数；null/浮点/越界一律按非法处理（契约 §4.7）。

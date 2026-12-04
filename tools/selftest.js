@@ -492,6 +492,102 @@ console.log('\n附加：joinRequiresAdjacency 关闭后，两源对同一目标�
 }
 
 // ============================================================
+console.log('\n11. 阶段守卫：capital / aiTurn / over 阶段入口返回对应 reason，phase 不被改变');
+// ============================================================
+{
+  // capital 阶段：候选格可选中；非候选格 invalid 且文案含“候选”；beginDrag 给 capitalPhase。
+  WB.Game.newGame(701);
+  let r = WB.Game.tapCell(WB.Game.state.candidates[0]);
+  check(r.type === 'capitalChosen', 'capital 阶段点候选格返回 capitalChosen');
+
+  WB.Game.newGame(702);
+  const st1 = WB.Game.state;
+  const nonCand = st1.cells.find((c, i) => st1.candidates.indexOf(i) === -1).i;
+  r = WB.Game.tapCell(nonCand);
+  check(r.type === 'invalid' && /候选/.test(r.message || ''), 'capital 阶段点非候选格返回 invalid 且文案含“候选”');
+  r = WB.Game.beginDrag(nonCand);
+  check(r.type === 'ignored' && r.reason === 'capitalPhase', 'capital 阶段 beginDrag 返回 reason=capitalPhase');
+
+  // over 阶段：beginDrag / dragEnter / dragEnd / endTurn / undo 全部 ignored，phase 保持 over。
+  WB.Game.newGame(703);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  WB.Game.state.phase = 'over';
+  const overResults = [
+    WB.Game.beginDrag(0),
+    WB.Game.dragEnter(0),
+    WB.Game.dragEnd(0),
+    WB.Game.endTurn(),
+    WB.Game.undo()
+  ];
+  check(overResults.every(x => x.type === 'ignored'), 'over 阶段五个入口均返回 ignored');
+  check(overResults.every(x => x.reason === 'gameOver'), 'over 阶段 reason 一致为 gameOver');
+  check(WB.Game.state.phase === 'over', 'over 阶段调用入口后 phase 仍为 over');
+
+  // aiTurn 阶段：交互三入口 + undo 被忽略；endTurn 是 AI 一轮收尾后的合法入口，予以放行。
+  WB.Game.newGame(704);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  WB.Game.state.phase = 'aiTurn';
+  const aiResults = [
+    WB.Game.beginDrag(0),
+    WB.Game.dragEnter(0),
+    WB.Game.dragEnd(0),
+    WB.Game.undo()
+  ];
+  check(aiResults.every(x => x.type === 'ignored'), 'aiTurn 阶段 beginDrag/dragEnter/dragEnd/undo 均返回 ignored');
+  check(aiResults.every(x => x.reason === 'aiTurn'), 'aiTurn 阶段 reason 一致为 aiTurn');
+  check(WB.Game.state.phase === 'aiTurn', 'aiTurn 阶段调用入口后 phase 仍为 aiTurn');
+  const et = WB.Game.endTurn();
+  check(et.ok === true, 'aiTurn 阶段 endTurn 作为 AI 收尾合法入口放行');
+}
+
+// ============================================================
+console.log('\n12. 首点必有效（线上阻断事故回归项）：新开局首次点候选格必须落位，禁止回退通用回合文案');
+// ============================================================
+{
+  const GENERIC = '现在不是你的回合';
+
+  // 新开局直接打首点：候选格必须一次落位并进入 player，不经过拖拽态卡住。
+  WB.Game.newGame(801);
+  check(WB.Game.state.phase === 'capital', '新开局进入选首都阶段');
+  check(WB.Game.state.candidates.length === 3, '开局给出三个候选首都');
+  const first = WB.Game.state.candidates[0];
+  const r0 = WB.Game.tapCell(first);
+  check(r0.ok === true && r0.type === 'capitalChosen', '首点候选格返回 capitalChosen 且 ok=true');
+  check(WB.Game.state.phase === 'player', '首点落位后进入 player 阶段');
+
+  // 同一种子连开两局：候选首都一致，两局首点都必须有效。
+  WB.Game.newGame(802);
+  const candA = WB.Game.state.candidates.slice();
+  WB.Game.newGame(802);
+  const candB = WB.Game.state.candidates.slice();
+  check(deepEqual(candA, candB), '同一种子两局候选首都一致');
+  const rb = WB.Game.tapCell(candB[0]);
+  check(rb.ok === true && WB.Game.state.phase === 'player', '复现局首点同样落位成功');
+
+  // 阶段类拒绝不得套通用文案：capital / aiTurn / over 守卫返回的 message 都不是“现在不是你的回合”。
+  WB.Game.newGame(803);
+  const capRej = WB.Game.beginDrag(WB.Game.state.candidates[0]);
+  check(capRej.reason === 'capitalPhase' && capRej.message !== GENERIC, 'capital 阶段拒绝带 capitalPhase 且无通用回合文案');
+
+  WB.Game.newGame(804);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  WB.Game.state.phase = 'aiTurn';
+  const aiRej = WB.Game.beginDrag(0);
+  check(aiRej.reason === 'aiTurn' && aiRej.message !== GENERIC, 'aiTurn 阶段拒绝带 aiTurn 且无通用回合文案');
+
+  WB.Game.state.phase = 'over';
+  const overRej = WB.Game.beginDrag(0);
+  check(overRej.reason === 'gameOver' && overRej.message !== GENERIC, 'over 阶段拒绝带 gameOver 且无通用回合文案');
+
+  // capital 阶段非候选格：拒绝文案指向候选格，而不是通用回合文案。
+  WB.Game.newGame(805);
+  const stc = WB.Game.state;
+  const nonCand = stc.cells.find((c, i) => stc.candidates.indexOf(i) === -1).i;
+  const miss = WB.Game.tapCell(nonCand);
+  check(miss.type === 'invalid' && /候选/.test(miss.message || '') && miss.message !== GENERIC, '首点点非候选格提示候选格，不用通用回合文案');
+}
+
+// ============================================================
 console.log('\n========== 自检结果：' + pass + ' 通过，' + fail + ' 失败 ==========');
 if (fail > 0) {
   console.error('失败条目：');

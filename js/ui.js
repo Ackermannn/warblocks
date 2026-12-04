@@ -17,11 +17,19 @@
 
   var UI = {
     // 交给 main.js 挂载的动作回调
-    onRestart: null,
+    onRestart: null,        // 新开一局（新种子），保留旧名兼容
+    onReplaySame: null,    // 结算后同一张图再打一次（沿用本局种子）
+    onReplayNew: null,     // 结算后换一张新图（生成新种子）
+    onContinue: null,      // 启动面板：继续上一局存档
+    onNewGame: null,       // 启动面板：放弃存档新开
+    onEndTurn: null,       // 玩家回合结束，交棒 AI
+    onClearSave: null,     // 设置面板：清除存档
     onInspect: null,
 
     els: null,
     _toastTimer: null,
+    // 当前覆盖层类型：capital 说明卡在离开首都阶段后要自动关闭；结算/设置/启动面板不归它管。
+    _panelKind: null,
 
     init: function () {
       this.els = {
@@ -33,10 +41,16 @@
         legend: document.getElementById('hud-legend'),
         hint: document.getElementById('hud-hint'),
         toast: document.getElementById('toast'),
-        settingsBtn: document.getElementById('settings-btn')
+        settingsBtn: document.getElementById('settings-btn'),
+        endturnBtn: document.getElementById('endturn-btn')
       };
       var self = this;
       this.els.settingsBtn.addEventListener('click', function () { self.showSettings(); });
+      if (this.els.endturnBtn) {
+        this.els.endturnBtn.addEventListener('click', function () {
+          if (typeof self.onEndTurn === 'function') self.onEndTurn();
+        });
+      }
     },
 
     getLockedSettings: function () { return LOCKED; },
@@ -49,6 +63,9 @@
         case 'full': return '源格已满员，换个目标';
         case 'same': return '这格已经在选择里';
         case 'wrongPhase': return '当前阶段不能选兵';
+        case 'capitalPhase': return '请先从三个高亮候选格里选一个首都';
+        case 'aiTurn': return '等对手行动结束';
+        case 'gameOver': return '这局已经结束';
         default: return '无法并入';
       }
     },
@@ -72,8 +89,11 @@
       this._syncMine(state);
       this._syncBars(state);
       this._syncHint(state);
+      this._syncEndTurn(state);
 
-      // 阶段与面板联动：选首都阶段常驻说明卡；结束阶段结算面板由 gameover 事件弹出。
+      // 阶段与面板联动：选首都阶段常驻说明卡；离开首都阶段就关掉这张提示卡，
+      // 结算 / 设置面板由各自的触发入口打开，不受影响。
+      if (state.phase !== 'capital' && this._panelKind === 'capital') this._closePanel();
       if (state.phase === 'capital') this.showCapital();
       if (state.phase === 'over' && state.winner !== undefined && state.winner !== null) {
         this.showGameOver(state);
@@ -144,6 +164,15 @@
       this.els.hint.innerHTML = html;
     },
 
+    /* 结束回合按钮：仅玩家回合可点；AI/首都/结算阶段置灰。 */
+    _syncEndTurn: function (state) {
+      var btn = this.els.endturnBtn;
+      if (!btn) return;
+      var ready = state.phase === 'player';
+      btn.disabled = !ready;
+      btn.classList.toggle('ready', ready);
+    },
+
     _syncIdle: function () {
       this.els.turn.textContent = '';
       this.els.mine.textContent = '';
@@ -161,7 +190,10 @@
     /* ---------------- 面板 ---------------- */
 
     _openPanel: function () { this.els.overlay.classList.add('open'); },
-    _closePanel: function () { this.els.overlay.classList.remove('open'); },
+    _closePanel: function () {
+      this.els.overlay.classList.remove('open');
+      this._panelKind = null;
+    },
 
     /* 选首都说明卡：覆盖层本身不挡点（CSS pointer-events:none），面板卡片才可点。 */
     showCapital: function () {
@@ -169,6 +201,7 @@
         '<h2>选择首都</h2>' +
         '<div class="sub">三个候选格已在地图上高亮，点其中一个作为你的都城。开局落点会影响周边空间，请权衡位置。</div>'
       );
+      this._panelKind = 'capital';
       this._openPanel();
     },
 
@@ -181,6 +214,7 @@
 
       this.panelHTML(
         '<h2>' + title + '</h2>' +
+        '<div class="sub seed-line">种子 <b>' + state.seed + '</b> · 复现或分享用这串数字</div>' +
         '<div id="overlay-stats">' +
           '<div class="stat"><b>' + state.turn + '</b>回合</div>' +
           (me ? '<div class="stat"><b>' + me.cellCount + '</b>格</div>' +
@@ -188,17 +222,47 @@
         '</div>' +
         '<div id="overlay-actions">' +
           '<button class="btn" id="btn-inspect">查看棋盘</button>' +
-          '<button class="btn primary" id="btn-restart">再来一局</button>' +
+          '<button class="btn" id="btn-replay">同图再打</button>' +
+          '<button class="btn primary" id="btn-new">新的一局</button>' +
         '</div>'
       );
       var self = this;
-      document.getElementById('btn-restart').addEventListener('click', function () {
-        if (typeof self.onRestart === 'function') self.onRestart();
-      });
       document.getElementById('btn-inspect').addEventListener('click', function () {
         self._closePanel();
         if (typeof self.onInspect === 'function') self.onInspect();
       });
+      document.getElementById('btn-replay').addEventListener('click', function () {
+        if (typeof self.onReplaySame === 'function') self.onReplaySame();
+      });
+      document.getElementById('btn-new').addEventListener('click', function () {
+        if (typeof self.onReplayNew === 'function') self.onReplayNew();
+      });
+      this._panelKind = 'over';
+      this._openPanel();
+    },
+
+    /* 启动面板：有存档时给「继续上一局」，否则只开新局。 */
+    showStart: function (hasSave, latestSeed) {
+      var saveLine = hasSave ? '<div class="sub">检测到上一局未结束的存档' +
+        (latestSeed ? '（种子 ' + latestSeed + '）' : '') + '，可接着打。</div>' : '';
+      this.panelHTML(
+        '<h2>填色战争</h2>' + saveLine +
+        '<div id="overlay-actions">' +
+          (hasSave ? '<button class="btn primary" id="btn-continue">继续上一局</button>' : '') +
+          '<button class="btn" id="btn-new-start">' + (hasSave ? '放弃存档，新开一局' : '开始游戏') + '</button>' +
+        '</div>'
+      );
+      var self = this;
+      var continueBtn = document.getElementById('btn-continue');
+      if (continueBtn) {
+        continueBtn.addEventListener('click', function () {
+          if (typeof self.onContinue === 'function') self.onContinue();
+        });
+      }
+      document.getElementById('btn-new-start').addEventListener('click', function () {
+        if (typeof self.onNewGame === 'function') self.onNewGame();
+      });
+      this._panelKind = 'start';
       this._openPanel();
     },
 
@@ -222,12 +286,22 @@
           '<summary>实验项</summary>' +
           '<div class="note">evenSplit（按 130 格平分起步格数）为预留对照分支，当前版本不提供入口，不影响正式对局。</div>' +
         '</details>' +
-        '<div id="overlay-actions"><button class="btn" id="btn-settings-close">关闭</button></div>'
+        '<div id="overlay-actions">' +
+          '<button class="btn" id="btn-clear-save">清除存档</button>' +
+          '<button class="btn" id="btn-settings-close">关闭</button>' +
+        '</div>'
       );
       var self = this;
+      var saveCount = (typeof WB.Save !== 'undefined' && WB.Save.list) ? WB.Save.list().length : 0;
+      var clearBtn = document.getElementById('btn-clear-save');
+      clearBtn.disabled = saveCount === 0;
+      clearBtn.addEventListener('click', function () {
+        if (typeof self.onClearSave === 'function') self.onClearSave();
+      });
       document.getElementById('btn-settings-close').addEventListener('click', function () {
         self._closePanel();
       });
+      this._panelKind = 'settings';
       this._openPanel();
     },
 

@@ -48,11 +48,15 @@
 
   function mergeDefaults(target, defaults) {
     Object.keys(defaults).forEach(function (key) {
-      if (typeof defaults[key] === 'object' && defaults[key] !== null) {
+      var val = defaults[key];
+      // 数组按标量处理：直接整组拷贝，不能当成普通对象递归，否则会被降成 {0:..,1:..}。
+      if (Array.isArray(val)) {
+        if (target[key] === undefined) target[key] = val.slice();
+      } else if (typeof val === 'object' && val !== null) {
         target[key] = target[key] || {};
-        mergeDefaults(target[key], defaults[key]);
+        mergeDefaults(target[key], val);
       } else if (target[key] === undefined) {
-        target[key] = defaults[key];
+        target[key] = val;
       }
     });
   }
@@ -158,7 +162,8 @@
       var sourceSet = {};
       sources.forEach(function (i) { sourceSet[i] = true; });
       var targetSet = this._computeTargets(state, sources);
-      var candidates = state.candidates || state.capitalCandidates || [];
+      // 候选高亮只在选首都阶段画；落位后 state.candidates 可能仍残留旧值，不能继续套框。
+      var candidates = state.phase === 'capital' ? (state.candidates || state.capitalCandidates || []) : [];
       var candidateSet = {};
       candidates.forEach(function (i) { candidateSet[i] = true; });
       var publicId = state.publicEnemy ? state.publicEnemy.factionId : null;
