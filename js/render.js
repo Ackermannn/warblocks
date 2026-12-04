@@ -24,6 +24,7 @@
     targetBracket: 4,       // 可攻目标角标线段长度
     dragLineWidth: 4,       // 拖拽连线宽度：粗一点才能在深色格子上看清
     threatDash: [4, 4],     // AI 威胁虚线的虚实节奏
+    candidateDash: [5, 4],  // 候选首都框虚线节奏：待选未归属，用中性虚框与己方格拉开
     radius: 6,              // 格子圆角半径
     aiBeat: 160,            // AI 每步行动间隔（毫秒），节拍间隔内界面可逐次重绘
     toastDuration: 1600,    // Toast 提示停留时长（毫秒）
@@ -243,12 +244,27 @@
           this._drawBrackets(gx, gy, geo.cell, ui.colors.targetHint, ui.targetBracket);
         }
 
-        // 选首都阶段：候选格高亮框（第一版无动画，静态双框即可）；框色跟随玩家势力色。
+        // 选首都阶段：候选格是"待选、未归属"——中性浅灰白虚线外框，不做填充，
+        // 不能长得像己方格；右上角点一枚玩家色小三角，提示"选了就是你的"，面积压到格宽约 14%。
         if (candidateSet[cell.i]) {
-          ctx.strokeStyle = this._factionColor(this._playerFactionId, state.factions);
-          ctx.lineWidth = 2;
-          this._roundRect(gx + inset + 3, gy + inset + 3, size - 6, size - 6, 4);
+          var ringX = gx + inset + 3, ringY = gy + inset + 3, ringSize = size - 6;
+          ctx.strokeStyle = ui.colors.neutralText;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash(ui.candidateDash);
+          this._roundRect(ringX, ringY, ringSize, ringSize, 4);
           ctx.stroke();
+          ctx.setLineDash([]);
+
+          var mark = Math.max(4, Math.round(geo.cell * 0.14));
+          var mx = gx + geo.cell - inset - 3;
+          var my = gy + inset + 3;
+          ctx.fillStyle = this._factionColor(this._playerFactionId, state.factions);
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(mx - mark, my);
+          ctx.lineTo(mx, my + mark);
+          ctx.closePath();
+          ctx.fill();
         }
       }, this);
 

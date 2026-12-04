@@ -46,11 +46,15 @@
     // 存一局。entry: { seed, ops, settings, savedAt }；返回存档键名。
     save(state, ops, settings) {
       const cfg = global.WB.CONFIG;
+      // 口径：操作序列必须是数组。上游误传非数组（字符串/空值）时归一为空数组，
+      // 避免把字符串等脏类型落盘，导致恢复侧按数组遍历直接抛错；正确调用方不受影响。
+      const opsArr = Array.isArray(ops) ? ops.slice() : [];
       const entry = {
         v: 1,
         seed: state.seed,
-        ops: ops.slice(),
-        settings: settings || {},
+        ops: opsArr,
+        // 设置快照深拷贝落盘：外部后续回写传入对象不会污染存档副本。
+        settings: settings ? JSON.parse(JSON.stringify(settings)) : {},
         savedAt: Date.now()
       };
       // 键名唯一性靠时间戳加自增计数器；不引入随机数，规则路径保持完全可复现。
@@ -71,7 +75,11 @@
 
     load(key) {
       const raw = this._store().getItem(key);
-      return raw ? JSON.parse(raw) : null;
+      if (!raw) return null;
+      // 与 list() 口径一致：坏档（截断/手改/非 JSON）解析失败返回 null，
+      // 不向上抛未捕获异常打断继续对局；调用方按 null 处理即可。
+      try { return JSON.parse(raw); }
+      catch (e) { return null; }
     },
 
     remove(key) {
