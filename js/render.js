@@ -85,7 +85,9 @@
       this.resize();
     },
 
-    /* 按舞台可用空间计算正方形格子尺寸并居中；格子必须正方形，禁止拉伸。 */
+    /* 按舞台可用空间计算正方形格子尺寸并居中；格子必须正方形，禁止拉伸。
+     * 画布撑满 stage 可用区，ox/oy 只是画布内的居中偏移；
+     * 不再把画布收缩到棋盘尺寸，避免棋盘在画布里二次平移后被边缘裁掉。 */
     resize: function () {
       var stage = this.canvas.parentElement;
       var ui = C.ui;
@@ -95,17 +97,17 @@
       cell = Math.max(cell, 16); // 兜底极小窗，避免除零；正常视口远大于此值
       var boardW = cell * COLS;
       var boardH = cell * ROWS;
-      var ox = Math.round((availW - boardW) / 2 + ui.pad);
-      var oy = Math.round((availH - boardH) / 2 + ui.pad);
+      var ox = Math.round((availW - boardW) / 2);
+      var oy = Math.round((availH - boardH) / 2);
 
       var dpr = Math.min(global.devicePixelRatio || 1, ui.dprCap);
-      this.canvas.style.width = boardW + 'px';
-      this.canvas.style.height = boardH + 'px';
-      this.canvas.width = Math.round(boardW * dpr);
-      this.canvas.height = Math.round(boardH * dpr);
+      this.canvas.style.width = availW + 'px';
+      this.canvas.style.height = availH + 'px';
+      this.canvas.width = Math.round(availW * dpr);
+      this.canvas.height = Math.round(availH * dpr);
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      this.geo = { cell: cell, cols: COLS, rows: ROWS, ox: ox, oy: oy, w: boardW, h: boardH };
+      this.geo = { cell: cell, cols: COLS, rows: ROWS, ox: ox, oy: oy, w: availW, h: availH };
 
       // 重置 canvas 宽高会清空已绘内容；布局变化后用保留的上一份快照补绘，避免棋盘被擦白。
       if (this._lastState) this.draw(this._lastState);
