@@ -1,0 +1,616 @@
+/*
+ * game.js —— 对局状态机与对外 API（契约 §3/§4/§4.5/§4.6）。
+ * 表现层只通过 WB.Game 的方法读写状态，订阅 WB.bus 事件，不直接改 state。
+ * 拖拽与两点式点选共用同一个 _settleAttack 结算函数，禁止两份实现。
+ */
+(function (global) {
+  'use strict';
+
+  global.WB = global.WB || {};
+
+  // ---------- 事件总线（契约 §5） ----------
+  const bus = {
+    _handlers: {},
+    on(evt, fn) {
+      (this._handlers[evt] = this._handlers[evt] || []).push(fn);
+    },
+    off(evt, fn) {
+      if (!this._handlers[evt]) return;
+      this._handlers[evt] = this._handlers[evt].filter(h => h !== fn);
+    },
+    emit(evt, payload) {
+      const list = this._handlers[evt];
+      if (!list) return;
+      for (const fn of list.slice()) fn(payload);
+    }
+  };
+  global.WB.bus = bus;
+
+  const Rules = global.WB.Rules;
+  const Map = global.WB.Map;
+  const AI = global.WB.AI;
+
+  const PLAYER_ID = 0;
+  const LOG_LIMIT = 200;
+
+  const Game = {
+    state: null,
+    _rngMap: null,
+    _rngAI: null,
+    _ops: [],
+    _aiQueue: [],
+    _history: [],
+    _settings: null,
+
+    // ---------- 建局 ----------
+
+    // 建一局：只搭骨架与首都候选，phase='capital'，等玩家选首都。
+    newGame(seed) {
+      const cfg = global.WB.CONFIG;
+      const n = cfg.faction.count;
+      const seedNorm = (typeof seed === 'number' && isFinite(seed)) ? seed >>> 0 : 0;
+
+      // 地图流与 AI 流从同一主种子派生，互不干扰（契约 §0.7）。
+      const master = global.WB.RNG.create(seedNorm);
+      this._rngMap = master.derive('map');
+      this._rngAI = master.derive('ai');
+
+      const factions = [];
+      for (let i = 0; i < n; i++) {
+        factions.push({
+          id: i,
+          name: cfg.faction.names[i],
+          color: cfg.faction.colors[i],
+          isPlayer: i === PLAYER_ID,
+          alive: true,
+          cellCount: 0,
+          troopsTotal: 0,
+          isPublicEnemy: false
+        });
+      }
+
+      this.state = {
+        seed: seedNorm,
+        turn: 1,
+        maxTurn: cfg.turn.max,
+        phase: 'capital',
+        factions,
+        cells: Map.buildCells(cfg),
+        selection: { sources: [], dragActive: false, dragPath: [] },
+        threats: [],
+        publicEnemy: null,
+        log: [],
+        winner: null,
+        candidates: Map.genCandidates(this._rngMap, 3, cfg)
+      };
+
+      this._ops = [];
+      this._aiQueue = [];
+      this._history = [];
+      this._settings = {
+        initialCellsMode: cfg.start.initialCellsMode,
+        comboForAI: cfg.combo.forAI
+      };
+
+      bus.emit('change', this.snapshot());
+    },
+
+    // 玩家选完首都：落位 AI、发牌，phase 转 'player'。
+    startWithCapital(index) {
+      const st = this.state;
+      if (!st || st.phase !== 'capital') return;
+      if (st.candidates.indexOf(index) === -1) return;
+
+      this._record({ type: 'capital', index });
+      Map.setupFactions(st, index, this._rngMap, this._rngAI, global.WB.CONFIG);
+      st.phase = 'player';
+      this._log('首都已定，回合 1 开始');
+      bus.emit('turnStart', { turn: st.turn });
+      bus.emit('change', this.snapshot());
+    },
+
+    // ---------- 拖拽交互（契约 §4.5 / §4.7） ----------
+
+    // 起手：按在己方格上，入首源，进入拖拽状态。
+    // 仅在玩家回合、目标为己方格、且兵力达到出兵下限时返回 begun。
+    beginDrag(index) {
+      const st = this.state;
+      if (!this._inBoard(index)) {
+        return { ok: false, type: 'invalid', message: '格子下标越界', sources: [], affected: [] };
+      }
+      if (!st || st.phase !== 'player') {
+        return { ok: false, type: 'invalid', message: '现在不是你的回合', sources: [], affected: [] };
+      }
+      const cfg = global.WB.CONFIG;
+      const cell = st.cells[index];
+      if (cell.owner !== PLAYER_ID) {
+        return { ok: false, type: 'invalid', message: '只能从自己的格子起手', sources: [], affected: [] };
+      }
+      if (cell.troops < cfg.attack.minAttackTroops) {
+        return { ok: false, type: 'invalid', message: '该格兵力不足，无法出兵', sources: [], affected: [] };
+      }
+      st.selection = { sources: [index], dragActive: true, dragPath: [index] };
+      bus.emit('change', this.snapshot());
+      return {
+        ok: true,
+        type: 'begun',
+        message: '滑过相邻己方格可合兵，或拖到相邻敌格进攻',
+        sources: [index],
+        affected: [index]
+      };
+    },
+
+    // 拖拽途经某格。己方且通过并入校验才并入；reason 供表现层区分拒绝原因，added 做当场高亮。
+    dragEnter(index) {
+      const st = this.state;
+      if (!st || st.phase !== 'player') {
+        return { ok: false, type: 'ignored', added: false, reason: 'wrongPhase', message: '', sources: [] };
+      }
+      if (!st.selection.dragActive) {
+        // 非拖拽态不隐式起手（契约 §4.7）。
+        return { ok: false, type: 'ignored', added: false, reason: '', message: '', sources: st.selection.sources.slice() };
+      }
+      if (!this._inBoard(index)) {
+        return { ok: false, type: 'rejected', added: false, reason: 'notOwn', message: '目标格越界', sources: st.selection.sources.slice() };
+      }
+      const cfg = global.WB.CONFIG;
+      const cell = st.cells[index];
+      if (cell.owner !== PLAYER_ID) {
+        return { ok: false, type: 'rejected', added: false, reason: 'notOwn', message: '只能并入己方格', sources: st.selection.sources.slice() };
+      }
+      const sel = st.selection;
+      if (sel.sources.indexOf(index) !== -1) {
+        return { ok: false, type: 'rejected', added: false, reason: 'same', message: '该格已在兵源中', sources: sel.sources.slice() };
+      }
+      if (sel.sources.length >= cfg.combo.maxSources) {
+        return { ok: false, type: 'rejected', added: false, reason: 'full', message: '兵源已达上限', sources: sel.sources.slice() };
+      }
+      // 并入校验：默认要求与路径末格相邻；开关关掉后不在途中校验，留到抬手时统一对目标校验。
+      if (cfg.combo.joinRequiresAdjacency) {
+        const last = sel.dragPath[sel.dragPath.length - 1];
+        if (!Rules.isAdjacent(last, index, cfg)) {
+          return { ok: false, type: 'rejected', added: false, reason: 'notAdjacent', message: '只能并入相邻己方格', sources: sel.sources.slice() };
+        }
+      }
+      sel.sources.push(index);
+      sel.dragPath.push(index);
+      bus.emit('change', this.snapshot());
+      return {
+        ok: true,
+        type: 'joined',
+        added: true,
+        reason: '',
+        message: '已并入兵源，继续拖到相邻敌格进攻',
+        sources: sel.sources.slice(),
+        affected: [index]
+      };
+    },
+
+    // 抬手：相邻敌格 → 结算；同一格 → 粘着选中；其余任何位置（含棋盘外 null）→ 整盘取消。
+    dragEnd(index) {
+      const st = this.state;
+      if (!st) {
+        return { ok: false, type: 'invalid', message: '对局尚未开始', sources: [], target: null, combat: null, affected: [] };
+      }
+      const sel = st.selection;
+      if (!sel.dragActive) {
+        return { ok: false, type: 'ignored', message: '', sources: sel.sources.slice(), target: this._inBoard(index) ? index : null, combat: null, affected: [] };
+      }
+      const sources = sel.sources.slice();
+
+      // 零位移点击：按下即抬起同一格，转粘着选中，等价于两点式兜底。
+      if (sources.length === 1 && sources[0] === index) {
+        st.selection = { sources, dragActive: false, dragPath: [] };
+        bus.emit('change', this.snapshot());
+        return {
+          ok: true,
+          type: 'selected',
+          message: '已选中，点相邻敌格进攻',
+          sources,
+          target: index,
+          combat: null,
+          affected: sources
+        };
+      }
+
+      // 棋盘外抬起或越界：整盘取消，不做半截结算。
+      if (!this._inBoard(index)) {
+        this._clearSelection();
+        bus.emit('change', this.snapshot());
+        return { ok: false, type: 'cancelled', message: '已取消选择', sources: [], target: null, combat: null, affected: [] };
+      }
+
+      const cfg = global.WB.CONFIG;
+      const cell = st.cells[index];
+      const adjacent = sources.some(s => Rules.isAdjacent(s, index, cfg));
+      const canAttack = cell.owner !== PLAYER_ID && adjacent;
+
+      if (canAttack) {
+        const result = this._settleAttack(sources, index, PLAYER_ID);
+        this._clearSelection();
+        this._record({ type: 'drag', from: sources[0], joined: sources.slice(1), to: index });
+        bus.emit('change', this.snapshot());
+        const type = st.phase === 'over' ? 'gameover' : 'attacked';
+        return {
+          ok: true,
+          type,
+          message: result.message,
+          sources: [],
+          target: index,
+          combat: result.combat,
+          affected: result.affected
+        };
+      }
+
+      // 空白、非相邻敌格、自己的另一格：整个选择取消，源格兵力一格不动。
+      this._clearSelection();
+      bus.emit('change', this.snapshot());
+      return { ok: false, type: 'cancelled', message: '已取消选择', sources: [], target: index, combat: null, affected: [] };
+    },
+
+    // ---------- 兜底两点式（与拖拽共用结算） ----------
+
+    tapCell(index) {
+      const st = this.state;
+      if (!st) return { ok: false, type: 'ignored', message: '对局尚未开始', affected: [] };
+      if (!this._inBoard(index)) {
+        return { ok: false, type: 'invalid', message: '格子下标越界', affected: [] };
+      }
+
+      // 首都选择期
+      if (st.phase === 'capital') {
+        if (st.candidates.indexOf(index) !== -1) {
+          this.startWithCapital(index);
+          return { ok: true, type: 'capitalChosen', message: '首都已定', affected: [index] };
+        }
+        return { ok: false, type: 'invalid', message: '请从三个候选格中选择首都', affected: [] };
+      }
+
+      const play = this._stateForPlay();
+      if (!play) return { ok: false, type: 'ignored', message: '现在不是你的回合', affected: [] };
+
+      const cfg = global.WB.CONFIG;
+      const cell = st.cells[index];
+      const sel = st.selection;
+
+      if (cell.owner === PLAYER_ID) {
+        const pos = sel.sources.indexOf(index);
+        if (pos !== -1) {
+          // 再点已选源格：移除该源；剩 0 回空闲。
+          sel.sources.splice(pos, 1);
+          sel.dragPath = sel.dragPath.filter(p => p !== index);
+          this._record({ type: 'tap', index });
+          bus.emit('change', this.snapshot());
+          return { ok: true, type: 'sourceRemoved', message: sel.sources.length === 0 ? '已撤回全部兵源' : '已撤回一个兵源', affected: [index] };
+        }
+        if (sel.sources.length >= cfg.combo.maxSources) {
+          return { ok: false, type: 'ignored', message: '兵源已达上限', affected: [] };
+        }
+        sel.sources.push(index);
+        sel.dragPath.push(index);
+        this._record({ type: 'tap', index });
+        bus.emit('change', this.snapshot());
+        return { ok: true, type: 'sourceSelected', message: sel.sources.length === 1 ? '再点相邻敌格进攻，或滑过另一己方格合兵' : '已选两个兵源，点相邻敌格进攻', affected: [index] };
+      }
+
+      // 点中立空白：整盘取消选择，不做结算。
+      if (cell.owner === -1) {
+        this._clearSelection();
+        bus.emit('change', this.snapshot());
+        return { ok: false, type: 'cancelled', message: '已取消选择', affected: [] };
+      }
+
+      // 敌方目标格
+      if (sel.sources.length === 0) {
+        return { ok: false, type: 'invalid', message: '先点一个己方格出兵', affected: [] };
+      }
+      const adjacent = sel.sources.some(s => Rules.isAdjacent(s, index, cfg));
+      if (!adjacent) {
+        return { ok: false, type: 'invalid', message: '只能进攻与兵源相邻的目标', affected: [] };
+      }
+      this._pushHistory();
+      const result = this._settleAttack(sel.sources.slice(), index, PLAYER_ID);
+      this._clearSelection();
+      this._record({ type: 'tap', index });
+      bus.emit('change', this.snapshot());
+      return this._attackReply(result);
+    },
+
+    // ---------- AI 节拍 ----------
+
+    // 推进一步 AI：一个势力出一次手。done=true 表示本轮 AI 全部动完，由表现层调 endTurn。
+    aiStep() {
+      const st = this.state;
+      if (!st || st.phase === 'over') return { done: true, factionId: null, action: null };
+
+      if (this._aiQueue.length === 0) {
+        this._aiQueue = st.factions.filter(f => !f.isPlayer && f.alive).map(f => f.id);
+      }
+      if (this._aiQueue.length === 0) return { done: true, factionId: null, action: null };
+
+      const factionId = this._aiQueue.shift();
+      st.phase = 'aiTurn';
+      const action = AI.pickAction(st, factionId, global.WB.CONFIG);
+      if (action) {
+        this._settleAttack(action.sources, action.target, factionId);
+        // 合击（双源及以上）留一条威胁标记，供界面画角标与连线（契约 §4.6）。
+        if (action.sources.length >= 2) {
+          st.threats.push({ factionId, sources: action.sources.slice(), target: action.target, turn: st.turn });
+        }
+        this._checkElimination();
+      }
+      const done = this._aiQueue.length === 0;
+      bus.emit('change', this.snapshot());
+      return { done, factionId, action };
+    },
+
+    // ---------- 回合收尾 ----------
+
+    endTurn() {
+      const st = this.state;
+      if (!st || st.phase === 'over') return;
+
+      this._evaluatePublicEnemy();
+
+      // 增长按各势力当前格数算阻尼，逐格走方案乙整数取整。
+      for (const cell of st.cells) {
+        if (cell.owner !== -1) {
+          Rules.applyGrowth(cell, st.factions[cell.owner].cellCount, global.WB.CONFIG);
+        }
+      }
+      this._recalcStats();
+
+      st.turn += 1;
+
+      if (st.turn > st.maxTurn) {
+        this._finishByScore();
+      } else if (!this._checkElimination()) {
+        st.phase = 'player';
+        bus.emit('turnStart', { turn: st.turn });
+      }
+      bus.emit('change', this.snapshot());
+    },
+
+    // ---------- 快照 / 回放 / 撤销 ----------
+
+    // 只读深拷贝：表现层所有绘制只吃这个快照，不回写 state。
+    // newGame 之前 state 为空，这里返回合法空壳（phase='idle'、130 格全中立、factions 空），
+    // 避免表现层拿到 null 后读 snap.phase 直接抛 TypeError。
+    snapshot() {
+      if (!this.state) return this._idleShell();
+      return JSON.parse(JSON.stringify(this.state));
+    },
+
+    _idleShell() {
+      const cfg = global.WB.CONFIG;
+      const total = cfg.board.cols * cfg.board.rows;
+      const cells = [];
+      for (let i = 0; i < total; i++) {
+        cells.push({
+          i,
+          x: i % cfg.board.cols,
+          y: Math.floor(i / cfg.board.cols),
+          owner: -1,
+          troops: 0,
+          carry: 0,
+          isCapital: false
+        });
+      }
+      return {
+        seed: 0,
+        turn: 1,
+        maxTurn: cfg.turn.max,
+        phase: 'idle',
+        factions: [],
+        cells,
+        selection: { sources: [], dragActive: false, dragPath: [] },
+        threats: [],
+        publicEnemy: null,
+        log: [],
+        winner: null,
+        candidates: []
+      };
+    },
+
+    // 已记录的玩家操作序列（存档用）。
+    getOps() { return this._ops.slice(); },
+    getSettings() { return JSON.parse(JSON.stringify(this._settings)); },
+
+    canUndo() { return this._history.length > 0; },
+
+    // 回退一步玩家操作：弹出上一份快照与操作序列。撤销不影响确定性，被撤掉的操作不再进存档。
+    undo() {
+      const prev = this._history.pop();
+      if (!prev) return false;
+      this.state = prev.state;
+      this._ops = prev.ops;
+      bus.emit('change', this.snapshot());
+      return true;
+    },
+
+    // ---------- 内部实现 ----------
+
+    _stateForPlay() {
+      const st = this.state;
+      return st && st.phase === 'player' ? st : null;
+    },
+
+    // 下标合法性：必须是 0..总格数-1 的整数；null/浮点/越界一律按非法处理（契约 §4.7）。
+    _inBoard(index) {
+      const total = global.WB.CONFIG.board.cols * global.WB.CONFIG.board.rows;
+      return Number.isInteger(index) && index >= 0 && index < total;
+    },
+
+    // 拖拽/点选共用的唯一结算路径。返回 { win, message, affected, combat }。
+    // combat 结构按契约 §4.7 定死，dragEnd 原样回传给表现层。
+    _settleAttack(sources, target, attackerId) {
+      const st = this.state;
+      const cfg = global.WB.CONFIG;
+      const cells = st.cells;
+
+      let total = 0;
+      const commits = [];
+      for (const s of sources) {
+        const amt = Rules.attackAmount(cells[s].troops, cfg);
+        if (amt > 0) { total += amt; commits.push({ s, amt }); }
+      }
+
+      const dst = cells[target];
+      const defenderId = dst.owner;
+      const defendBefore = dst.troops;
+      const res = Rules.resolveAttack(total, dst.troops, cfg);
+      const affected = sources.concat([target]);
+
+      if (res.win) {
+        for (const c of commits) cells[c.s].troops -= c.amt;
+        dst.owner = attackerId;
+        dst.troops = res.garrison;
+        dst.carry = 0;
+        dst.isCapital = false; // 被占领格不继承原首都标记
+        this._recalcStats();
+        const combat = {
+          attackerId,
+          defenderId,
+          sources: sources.slice(),
+          attackTotal: total,
+          defend: defendBefore,
+          won: true,
+          garrison: res.garrison,
+          captured: true,
+          defendersLeft: dst.troops
+        };
+        return { win: true, message: '占领成功', affected, combat };
+      }
+
+      // 进攻未果：攻方交出的兵力损耗；守方按损耗削兵，owned 格至少留保底兵。
+      for (const c of commits) cells[c.s].troops -= c.amt;
+      if (dst.owner !== -1) {
+        dst.troops = Math.max(cfg.attack.minGarrison, dst.troops - total);
+      }
+      this._recalcStats();
+      const combat = {
+        attackerId,
+        defenderId,
+        sources: sources.slice(),
+        attackTotal: total,
+        defend: defendBefore,
+        won: false,
+        garrison: 0,
+        captured: false,
+        defendersLeft: dst.troops
+      };
+      return { win: false, message: '进攻未果', affected, combat };
+    },
+
+    _attackReply(result) {
+      const st = this.state;
+      const type = st.phase === 'over' ? 'gameover' : 'attacked';
+      return { ok: true, type, message: result.message, affected: result.affected };
+    },
+
+    _clearSelection() {
+      this.state.selection = { sources: [], dragActive: false, dragPath: [] };
+    },
+
+    _evaluatePublicEnemy() {
+      const st = this.state;
+      const cfg = global.WB.CONFIG;
+      const threshold = Rules.publicEnemyThreshold(st.factions.length, cfg);
+      let enemy = null;
+      for (const f of st.factions) {
+        f.isPublicEnemy = f.alive && f.cellCount >= threshold;
+        if (f.isPublicEnemy && !enemy) enemy = { factionId: f.id, sinceTurn: st.turn };
+      }
+      st.publicEnemy = enemy;
+
+      // 威胁标记按 aiMarkTurns 过期：早于 当前回合 - 标记保留回合数 的条目清掉。
+      st.threats = st.threats.filter(t => t.turn >= st.turn - cfg.combo.aiMarkTurns);
+    },
+
+    _recalcStats() {
+      const st = this.state;
+      for (const f of st.factions) { f.cellCount = 0; f.troopsTotal = 0; }
+      for (const c of st.cells) {
+        if (c.owner !== -1) {
+          const f = st.factions[c.owner];
+          f.cellCount += 1;
+          f.troopsTotal += c.troops;
+        }
+      }
+      for (const f of st.factions) f.alive = f.cellCount > 0;
+    },
+
+    // 灭国判定：只剩一家存活即结束。返回 true 表示对局已结束。
+    _checkElimination() {
+      const st = this.state;
+      const alive = st.factions.filter(f => f.alive);
+      if (alive.length <= 1) {
+        st.winner = alive.length === 1 ? alive[0].id : null;
+        st.phase = 'over';
+        bus.emit('gameover', { winner: st.winner });
+        bus.emit('change', this.snapshot());
+        return true;
+      }
+      return false;
+    },
+
+    // 打满回合未灭国：按 turn.tiebreak 顺序（格数 → 总兵力 → id）定胜者（契约 §4.8）。
+    _finishByScore() {
+      const st = this.state;
+      const cfg = global.WB.CONFIG;
+      const alive = st.factions.filter(f => f.alive);
+      if (alive.length === 0) {
+        st.winner = null;
+        st.phase = 'over';
+        bus.emit('gameover', { winner: null });
+        bus.emit('change', this.snapshot());
+        return;
+      }
+
+      const winner = alive.reduce((a, b) => this._tiebreakBetter(b, a, cfg.turn.tiebreak) ? b : a, alive[0]);
+
+      // 记录是凭哪一项领先的：格数压过所有家才算凭格数，否则看兵力，再否则比编号。
+      const winsOnCells = alive.every(f => f.id === winner.id || winner.cellCount > f.cellCount);
+      const winsOnTroops = alive.every(f => f.id === winner.id || winner.troopsTotal > f.troopsTotal);
+      const criterion = winsOnCells ? '格数' : (winsOnTroops ? '兵力' : '编号');
+
+      st.winner = winner.id;
+      st.phase = 'over';
+      this._log('回合数用尽，' + winner.name + ' 凭' + criterion + '领先获胜（' +
+        winner.cellCount + ' 格 / ' + winner.troopsTotal + ' 兵）');
+      bus.emit('gameover', { winner: st.winner });
+      bus.emit('change', this.snapshot());
+    },
+
+    // 按 tiebreak 顺序比较两方：a 优于 b 返回 true。id 平手时取小者，其余项取大者。
+    _tiebreakBetter(a, b, tiebreak) {
+      for (const key of tiebreak) {
+        if (key === 'id') {
+          if (a.id < b.id) return true;
+          if (a.id > b.id) return false;
+        } else {
+          if (a[key] > b[key]) return true;
+          if (a[key] < b[key]) return false;
+        }
+      }
+      return false;
+    },
+
+    _record(op) {
+      this._ops.push(op);
+    },
+
+    _log(text) {
+      const st = this.state;
+      st.log.push({ turn: st.turn, text });
+      if (st.log.length > LOG_LIMIT) st.log.shift();
+    }
+  };
+
+  // 撤销用：在一次会改变状态的玩家操作前存快照。第一版先保留接口，主流程暂不压栈。
+  Game._pushHistory = function () {
+    this._history.push({ state: this.snapshot(), ops: this._ops.slice() });
+  };
+
+  global.WB.Game = Game;
+})(typeof window !== 'undefined' ? window : globalThis);

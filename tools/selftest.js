@@ -1,0 +1,474 @@
+/*
+ * selftest.js —— 规则层自检。
+ * 用法：在 warblocks 目录下执行 `node tools/selftest.js`，一条命令跑完契约 §6 的 10 项断言。
+ * 不依赖 npm / 构建工具；node 下用 global.window 垫片让传统 script 挂到全局 WB。
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+// ---------- node 垫片：让浏览器写法的 js 文件在 node 里同样能跑 ----------
+global.window = global;
+
+const root = path.join(__dirname, '..');
+const logicFiles = ['config.js', 'rng.js', 'rules.js', 'map.js', 'ai.js', 'save.js', 'game.js'];
+for (const f of logicFiles) {
+  const code = fs.readFileSync(path.join(root, 'js', f), 'utf8');
+  vm.runInThisContext(code, { filename: f });
+}
+
+const WB = global.WB;
+const CONFIG = WB.CONFIG;
+
+// ---------- 断言小工具 ----------
+let pass = 0;
+let fail = 0;
+const failures = [];
+
+function check(cond, message) {
+  if (cond) {
+    pass += 1;
+    console.log('  ✓ ' + message);
+  } else {
+    fail += 1;
+    failures.push(message);
+    console.error('  ✗ ' + message);
+  }
+}
+
+function deepEqual(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// 开一局并选定首都，返回 Game 实例。
+function bootGame(seed) {
+  WB.Game.newGame(seed);
+  const st = WB.Game.state;
+  WB.Game.startWithCapital(st.candidates[0]);
+  return WB.Game;
+}
+
+function ownerSequence(game) {
+  return game.state.cells.map(c => c.owner);
+}
+
+function capitals(game) {
+  return game.state.cells.filter(c => c.isCapital).map(c => c.i).sort((a, b) => a - b);
+}
+
+function pickOwn(game) {
+  return game.state.cells.map((c, i) => c.owner === 0 ? i : -1).filter(i => i >= 0);
+}
+
+// ============================================================
+console.log('\n1. 可复现：同一种子重放地图与首都必须一致，换种子必须不同');
+// ============================================================
+{
+  const A = bootGame(42);
+  const ownerA = ownerSequence(A);
+  const capA = capitals(A);
+
+  const B = bootGame(42);
+  const ownerB = ownerSequence(B);
+  const capB = capitals(B);
+
+  check(deepEqual(ownerA, ownerB), '同一种子两局的 130 格 owner 序列完全一致');
+  check(deepEqual(capA, capB), '同一种子两局的首都下标集合完全一致');
+
+  const C = bootGame(7);
+  check(!deepEqual(ownerA, ownerSequence(C)), '换种子后地图 owner 序列不同');
+}
+
+// 剥掉行注释与块注释，只查真实调用，避免注释里提到该词造成永久红点。
+function stripComments(code) {
+  code = code.replace(/\/\*[\s\S]*?\*\//g, '');
+  return code.split('\n').map(line => {
+    const idx = line.indexOf('//');
+    return idx === -1 ? line : line.slice(0, idx);
+  }).join('\n');
+}
+
+function usesBundledRandom(code) {
+  return /Math\.random\s*\(/.test(stripComments(code));
+}
+
+// ============================================================
+console.log('\n2. 无内置随机数：js/ 与 index.html 中不得出现 Math.random() 真实调用');
+// ============================================================
+{
+  const jsDir = path.join(root, 'js');
+  const files = fs.readdirSync(jsDir).filter(f => f.endsWith('.js'));
+  let hit = null;
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(jsDir, f), 'utf8');
+    if (usesBundledRandom(text)) hit = f;
+  }
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  if (usesBundledRandom(html)) hit = 'index.html';
+  check(hit === null, 'js/ 与 index.html 全部零命中 Math.random() 真实调用' + (hit ? '（命中：' + hit + '）' : ''));
+
+  // 反向自测：检测器必须能抓到真实调用，且不会被纯注释误伤。
+  check(usesBundledRandom('const x = Math.random();') === true, '反向自测：真实 Math.random() 调用能被检测器抓到');
+  check(usesBundledRandom('// Math.random() 只是注释\nconst a = 1;') === false, '反向自测：注释里的 Math.random() 不误报');
+  check(usesBundledRandom('/* Math.random() 块注释 */\nconst b = 2;') === false, '反向自测：块注释里的 Math.random() 不误报');
+}
+
+// ============================================================
+console.log('\n3. 增长取整：方案乙 carry 累积余数，10 回合与浮点手算一致，不超上限、不为负');
+// ============================================================
+{
+  const cfg = CONFIG;
+  const s = 10; // 己方总格数固定 10，便于手算对账
+  const cell = { troops: 0, carry: 0 };
+
+  // 独立浮点参照：每回合 g = base*(1 - s/damping)，余数用浮点累计后向下取整。
+  let refTroops = 0;
+  let refCarry = 0;
+  for (let turn = 1; turn <= 10; turn++) {
+    WB.Rules.applyGrowth(cell, s, cfg);
+    const g = cfg.growth.base * (1 - s / cfg.growth.damping);
+    refCarry += g;
+    const gain = Math.floor(refCarry);
+    refCarry -= gain;
+    refTroops = Math.min(cfg.growth.cap, refTroops + gain);
+    check(cell.troops === refTroops, '第 ' + turn + ' 回合 troops=' + cell.troops + ' 与手算 ' + refTroops + ' 一致');
+    check(cell.troops >= 0, '第 ' + turn + ' 回合 troops 不为负（=' + cell.troops + '）');
+    check(cell.troops <= cfg.growth.cap, '第 ' + turn + ' 回合 troops 不超过上限 ' + cfg.growth.cap);
+  }
+}
+
+// ============================================================
+console.log('\n4. 胜判定与进驻：相等/差 1/差 0 边界全覆盖');
+// ============================================================
+{
+  const cfg = CONFIG;
+  // 相等（差 0）：胜，进驻保底 1 兵。
+  const eq = WB.Rules.resolveAttack(5, 5, cfg);
+  check(eq.win === true, 'attack_total = dst.troops（5 vs 5）判定为胜');
+  check(eq.garrison === 1, '相等时进驻 max(1, 0) = 1，实际 ' + eq.garrison);
+
+  // 差 1：攻方少 1，判负。
+  const lose = WB.Rules.resolveAttack(4, 5, cfg);
+  check(lose.win === false, 'attack_total 比守军少 1（4 vs 5）判定为负');
+  check(lose.garrison === 0, '失败时不产生进驻兵力（garrison=0）');
+
+  // 差 1：攻方多 1，胜，进驻 1 兵。
+  const win = WB.Rules.resolveAttack(6, 5, cfg);
+  check(win.win === true, 'attack_total 比守军多 1（6 vs 5）判定为胜');
+  check(win.garrison === 1, '多 1 时进驻 max(1, 1) = 1，实际 ' + win.garrison);
+
+  // 富余较多：进驻 = 差值。
+  const big = WB.Rules.resolveAttack(9, 5, cfg);
+  check(big.win === true && big.garrison === 4, '攻方 9 vs 守 5，进驻 = 9-5 = 4，实际 ' + big.garrison);
+}
+
+// ============================================================
+console.log('\n5. 公敌阈值：T(3)=50、T(4)=38、T(5)=30');
+// ============================================================
+{
+  check(WB.Rules.publicEnemyThreshold(3, CONFIG) === 50, 'N=3 阈值为 50，实际 ' + WB.Rules.publicEnemyThreshold(3, CONFIG));
+  check(WB.Rules.publicEnemyThreshold(4, CONFIG) === 38, 'N=4 阈值为 38，实际 ' + WB.Rules.publicEnemyThreshold(4, CONFIG));
+  check(WB.Rules.publicEnemyThreshold(5, CONFIG) === 30, 'N=5 阈值为 30，实际 ' + WB.Rules.publicEnemyThreshold(5, CONFIG));
+}
+
+// ============================================================
+console.log('\n6. 拖拽与选择状态机（契约 §4.5 / §4.7 七条转移）');
+// ============================================================
+{
+  // 6.1 起手入首源
+  let g = bootGame(101);
+  const own = pickOwn(g);
+  const start = own[0];
+  let r = g.beginDrag(start);
+  check(r.ok === true && r.type === 'begun' && g.state.selection.sources.length === 1 && g.state.selection.dragActive === true,
+    '起手按己方格：返回 begun，sources 入首源、dragActive=true');
+
+  // 6.2 滑过相邻己方格并入（上限 2）
+  const ownNeighbor = WB.Rules.neighbors(start, CONFIG).find(n => g.state.cells[n].owner === 0);
+  if (ownNeighbor !== undefined) {
+    r = g.dragEnter(ownNeighbor);
+    check(r.added === true && r.type === 'joined' && g.state.selection.sources.length === 2,
+      '滑过相邻己方格：并入成功，sources 达到 2 个');
+    // 再滑第三格应被上限忽略，reason=full
+    const third = own.find(i => i !== start && i !== ownNeighbor);
+    if (third !== undefined) {
+      r = g.dragEnter(third);
+      check(r.added === false && r.reason === 'full' && g.state.selection.sources.length === 2,
+        '超过上限 2 源：第三格被忽略（reason=full），sources 仍为 2');
+    }
+  } else {
+    check(false, '找到一个己方邻格用于并入断言');
+  }
+
+  // 6.3 滑过不相邻己方格不并入，reason=notAdjacent
+  g = bootGame(102);
+  const s0 = pickOwn(g)[0];
+  g.beginDrag(s0);
+  const nonAdj = pickOwn(g).find(i => i !== s0 && !WB.Rules.isAdjacent(s0, i, CONFIG));
+  if (nonAdj !== undefined) {
+    r = g.dragEnter(nonAdj);
+    check(r.added === false && r.reason === 'notAdjacent' && g.state.selection.sources.length === 1,
+      '滑过不相邻己方格：不并入（reason=notAdjacent），sources 仍为 1');
+  } else {
+    check(false, '找到一个不相邻己方格用于忽略断言');
+  }
+
+  // 6.4 抬手在相邻敌格 → 结算，返回 combat 结构
+  g = bootGame(103);
+  const ownCells = pickOwn(g);
+  let attackCase = null;
+  for (const s of ownCells) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (g.state.cells[nb].owner !== 0) { attackCase = { s, target: nb }; break; }
+    }
+    if (attackCase) break;
+  }
+  if (attackCase) {
+    g.beginDrag(attackCase.s);
+    r = g.dragEnd(attackCase.target);
+    check(r.type === 'attacked', '抬手在相邻敌格：触发进攻结算，type=attacked');
+    check(r.target === attackCase.target && r.combat !== null, '返回体带 target 与 combat 对象');
+    check(typeof r.combat.attackTotal === 'number' && typeof r.combat.defend === 'number' &&
+      typeof r.combat.won === 'boolean' && typeof r.combat.garrison === 'number' &&
+      typeof r.combat.captured === 'boolean' && typeof r.combat.defendersLeft === 'number',
+      'combat 含 attackTotal/defend/won/garrison/captured/defendersLeft 全字段');
+    check(g.state.selection.sources.length === 0, '结算后选择已清空');
+  } else {
+    check(false, '找到一个相邻非己方格用于结算断言');
+  }
+
+  // 6.5 抬手在非相邻敌格 → 整盘取消，源格兵力一格不动
+  g = bootGame(104);
+  const own2 = pickOwn(g);
+  let farEnemy = null;
+  for (const s of own2) {
+    for (let i = 0; i < g.state.cells.length; i++) {
+      const c = g.state.cells[i];
+      if (c.owner !== 0 && !WB.Rules.isAdjacent(s, i, CONFIG)) { farEnemy = { s, target: i }; break; }
+    }
+    if (farEnemy) break;
+  }
+  if (farEnemy) {
+    const srcBefore = g.state.cells[farEnemy.s].troops;
+    g.beginDrag(farEnemy.s);
+    r = g.dragEnd(farEnemy.target);
+    check(r.type === 'cancelled', '抬手在非相邻敌格：整盘取消，type=cancelled');
+    check(g.state.cells[farEnemy.s].troops === srcBefore, '取消后源格兵力保持不变（=' + srcBefore + '）');
+  } else {
+    check(false, '找到一个非相邻敌格用于取消断言');
+  }
+
+  // 6.6 按同一格抬手 → 转粘着选中（type=selected）
+  g = bootGame(105);
+  const sticky = pickOwn(g)[0];
+  g.beginDrag(sticky);
+  r = g.dragEnd(sticky);
+  check(r.type === 'selected' && g.state.selection.sources.length === 1 && g.state.selection.dragActive === false,
+    '零位移按同一格抬手：转为粘着选中（type=selected），sources 保留、dragActive=false');
+
+  // 6.7 点空白 → 取消选择
+  g = bootGame(106);
+  const blank = g.state.cells.find(c => c.owner === -1);
+  g.beginDrag(pickOwn(g)[0]);
+  r = g.tapCell(blank.i);
+  check(r.type === 'cancelled', '点中立空白：取消当前选择，type=cancelled');
+}
+
+// ============================================================
+console.log('\n7. 操作序列重放：同一序列重放最终快照与直接 API 打出的完全一致');
+// ============================================================
+{
+  // 第一局：直接 API 打一串操作。
+  const A = bootGame(201);
+  const ownA = pickOwn(A);
+  let targetA = null;
+  for (const s of ownA) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (A.state.cells[nb].owner !== 0) { targetA = nb; break; }
+    }
+    if (targetA !== null) break;
+  }
+  if (targetA !== null) {
+    A.beginDrag(ownA[0]);
+    A.dragEnd(targetA);
+  }
+  // 再来一次点选进攻，覆盖 tap 操作类型。
+  const ownA2 = pickOwn(A);
+  let targetA2 = null;
+  for (const s of ownA2) {
+    for (const nb of WB.Rules.neighbors(s, CONFIG)) {
+      if (A.state.cells[nb].owner !== 0) { targetA2 = nb; break; }
+    }
+    if (targetA2 !== null) break;
+  }
+  if (targetA2 !== null) {
+    A.tapCell(ownA2[0]);
+    A.tapCell(targetA2);
+  }
+  const ops = A.getOps();
+  const snapA = A.snapshot();
+
+  // 第二局：由种子重建，按语义操作序列回放。
+  WB.Game.newGame(201);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  for (const op of ops) {
+    if (op.type === 'capital') {
+      WB.Game.startWithCapital(op.index);
+    } else if (op.type === 'drag') {
+      WB.Game.beginDrag(op.from);
+      for (const j of op.joined) WB.Game.dragEnter(j);
+      WB.Game.dragEnd(op.to);
+    } else if (op.type === 'tap') {
+      WB.Game.tapCell(op.index);
+    }
+  }
+  const snapB = WB.Game.snapshot();
+  check(deepEqual(snapA, snapB), '重放后的快照与直接 API 对局逐格一致（含 owner/troops/计数/威胁）');
+}
+
+// ============================================================
+console.log('\n8. AI 合击受限：威胁条目源格必与目标相邻；forAI=false 时不产生威胁');
+// ============================================================
+{
+  // 先在 forAI=true 下跑若干轮 AI，收集威胁条目。
+  const g = bootGame(301);
+  for (let step = 0; step < 40 && g.state.phase !== 'over'; step++) {
+    g.aiStep();
+  }
+  let allAdjacent = true;
+  for (const t of g.state.threats) {
+    for (const s of t.sources) {
+      if (!WB.Rules.isAdjacent(s, t.target, CONFIG)) allAdjacent = false;
+    }
+  }
+  check(allAdjacent, 'forAI=true 时每条威胁的源格都与 target 直接相邻');
+
+  // 关掉合击：AI 只能单源，不应产生任何威胁条目。
+  CONFIG.combo.forAI = false;
+  const g2 = bootGame(302);
+  for (let step = 0; step < 40 && g2.state.phase !== 'over'; step++) {
+    g2.aiStep();
+  }
+  check(g2.state.threats.length === 0, 'forAI=false 时 threats 一条都不产生，实际 ' + g2.state.threats.length);
+  CONFIG.combo.forAI = true; // 恢复默认，避免影响后续断言
+}
+
+// ============================================================
+console.log('\n9. 开局模式：fixed6 每方 6 格且与首都连通；evenSplit 实验分支跑通且格数差 ≤1');
+// ============================================================
+{
+  // fixed6 主流程。
+  const g = bootGame(401);
+  const factions = g.state.factions;
+  let allSix = true;
+  for (const f of factions) {
+    if (f.cellCount !== CONFIG.start.fixedCells) allSix = false;
+  }
+  check(allSix, 'fixed6 下每方恰好 ' + CONFIG.start.fixedCells + ' 格，实际各方格数 [' +
+    factions.map(f => f.cellCount).join(',') + ']');
+
+  // 连通性：从首都出发 BFS，能走遍本方全部格。
+  let connected = true;
+  for (const f of factions) {
+    const start = g.state.cells.find(c => c.isCapital && c.owner === f.id);
+    const seen = new Set([start.i]);
+    const queue = [start.i];
+    while (queue.length) {
+      const cur = queue.shift();
+      for (const nb of WB.Rules.neighbors(cur, CONFIG)) {
+        if (!seen.has(nb) && g.state.cells[nb].owner === f.id) { seen.add(nb); queue.push(nb); }
+      }
+    }
+    const ownCount = g.state.cells.filter(c => c.owner === f.id).length;
+    if (seen.size !== ownCount) connected = false;
+  }
+  check(connected, '每方领地从首都出发 BFS 均可连通，无飞地');
+
+  // evenSplit 实验分支：只跑通算法，不进主界面。
+  CONFIG.start.initialCellsMode = 'evenSplit';
+  WB.Game.newGame(402);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  const counts = WB.Game.state.factions.map(f => f.cellCount);
+  const diff = Math.max.apply(null, counts) - Math.min.apply(null, counts);
+  check(diff <= 1, 'evenSplit 分支各方格数差 ≤1，实际 [' + counts.join(',') + ']');
+  CONFIG.start.initialCellsMode = 'fixed6';
+}
+
+// ============================================================
+console.log('\n10. 收官判定：格数 → 兵力 → id 升序定胜，日志写明凭哪项领先');
+// ============================================================
+{
+  // 造一个三家存活、可控兵力的局面，直接走收官比较逻辑。
+  function forceSituation(stats) {
+    WB.Game.newGame(601);
+    WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+    const st = WB.Game.state;
+    st.factions.forEach((f, i) => {
+      f.alive = true;
+      f.cellCount = stats[i].cells;
+      f.troopsTotal = stats[i].troops;
+    });
+    return st;
+  }
+
+  // 情形 A：格数不同 → 格数最大者胜（f1：12 格）。
+  let st = forceSituation([{ cells: 10, troops: 20 }, { cells: 12, troops: 15 }, { cells: 9, troops: 30 }, { cells: 8, troops: 10 }]);
+  WB.Game._finishByScore();
+  check(st.winner === 1, '格数不同时格数最大者胜（期望 id=1，实际 id=' + st.winner + '）');
+  check(/格数/.test(st.log[st.log.length - 1].text), '日志写明凭「格数」领先：' + st.log[st.log.length - 1].text);
+
+  // 情形 B：格数相同、兵力不同 → 兵力最大者胜（f1：10 格 / 25 兵）。
+  st = forceSituation([{ cells: 10, troops: 20 }, { cells: 10, troops: 25 }, { cells: 9, troops: 30 }, { cells: 8, troops: 10 }]);
+  WB.Game._finishByScore();
+  check(st.winner === 1, '格数相同比兵力，兵力最大者胜（期望 id=1，实际 id=' + st.winner + '）');
+  check(/兵力/.test(st.log[st.log.length - 1].text), '日志写明凭「兵力」领先：' + st.log[st.log.length - 1].text);
+
+  // 情形 C：格数、兵力都相同 → id 小者胜（f0）。
+  st = forceSituation([{ cells: 10, troops: 20 }, { cells: 10, troops: 20 }, { cells: 9, troops: 30 }, { cells: 8, troops: 10 }]);
+  WB.Game._finishByScore();
+  check(st.winner === 0, '格数兵力都相同取 id 小者（期望 id=0，实际 id=' + st.winner + '）');
+  check(/编号/.test(st.log[st.log.length - 1].text), '日志写明凭「编号」领先：' + st.log[st.log.length - 1].text);
+
+  // 走 endTurn 路径：回合数打满后同样进入收官，phase=over。
+  WB.Game.newGame(602);
+  WB.Game.startWithCapital(WB.Game.state.candidates[0]);
+  WB.Game.state.turn = WB.Game.state.maxTurn;
+  WB.Game.endTurn();
+  check(WB.Game.state.phase === 'over', '回合数打满后 endTurn 进入 over 状态');
+}
+
+// ============================================================
+console.log('\n附加：joinRequiresAdjacency 关闭后，两源对同一目标的夹击可以结算成功');
+// ============================================================
+{
+  CONFIG.combo.joinRequiresAdjacency = false;
+  const g = bootGame(501);
+  // 取棋盘中部一格，左邻与上邻互不相邻，但都与目标相邻——典型夹击位。
+  const target = 65;
+  const left = target - 1;
+  const up = target - CONFIG.board.cols;
+  g.state.cells[left].owner = 0;
+  g.state.cells[up].owner = 0;
+  g.state.cells[left].troops = CONFIG.growth.base;
+  g.state.cells[up].troops = CONFIG.growth.base;
+  g.state.cells[target].owner = 1;
+  g.state.cells[target].troops = 1;
+
+  g.beginDrag(left);
+  const entered = g.dragEnter(up);
+  check(entered.added === true, '开关关闭后并入不校验途中相邻，第二源并入成功');
+  const r = g.dragEnd(target);
+  check(r.type === 'attacked', '非相邻双源对同一目标的夹击结算成功，type=attacked');
+  check(g.state.cells[target].owner === 0, '夹击后目标格被我方占领');
+  CONFIG.combo.joinRequiresAdjacency = true;
+}
+
+// ============================================================
+console.log('\n========== 自检结果：' + pass + ' 通过，' + fail + ' 失败 ==========');
+if (fail > 0) {
+  console.error('失败条目：');
+  for (const f of failures) console.error('  - ' + f);
+  process.exit(1);
+}
