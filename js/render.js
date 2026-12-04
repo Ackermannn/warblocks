@@ -126,6 +126,8 @@
       if (factions && factions[factionId] && factions[factionId].color) {
         return factions[factionId].color;
       }
+      // 玩家 id 独立取 player.color，不回退到敌方色板。
+      if (factionId === 0 && C.player && C.player.color) return C.player.color;
       var palette = (C.faction && C.faction.colors) || [];
       if (!palette.length) return '#888';
       var i = ((factionId % palette.length) + palette.length) % palette.length;

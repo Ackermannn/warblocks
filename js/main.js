@@ -87,10 +87,9 @@
       };
     },
 
-    // 主色（--accent）与棋盘玩家色取同一份 CONFIG.faction.colors[0]，不在样式表写死第二份。
+    // 主色（--accent）与棋盘玩家色取同一份 CONFIG.player.color，不在样式表写死第二份。
     _applyAccent: function () {
-      var palette = (WB.CONFIG.faction && WB.CONFIG.faction.colors) || [];
-      var playerColor = palette[0] || '#f87171';
+      var playerColor = (WB.CONFIG.player && WB.CONFIG.player.color) || '#38bdf8';
       document.documentElement.style.setProperty('--accent', playerColor);
     },
 

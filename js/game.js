@@ -62,11 +62,13 @@
 
       const factions = [];
       for (let i = 0; i < n; i++) {
+        const isPlayer = i === PLAYER_ID;
         factions.push({
           id: i,
-          name: cfg.faction.names[i],
-          color: cfg.faction.colors[i],
-          isPlayer: i === PLAYER_ID,
+          // 玩家色名走独立 player 字段，不与敌方势力表共用索引；敌方按 id-1 取表。
+          name: isPlayer ? cfg.player.name : cfg.faction.names[i - 1],
+          color: isPlayer ? cfg.player.color : cfg.faction.colors[i - 1],
+          isPlayer,
           alive: true,
           cellCount: 0,
           troopsTotal: 0,

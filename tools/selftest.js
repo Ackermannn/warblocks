@@ -453,6 +453,26 @@ console.log('\n9. 开局模式：fixed6 每方 6 格且与首都连通；evenSpl
 }
 
 // ============================================================
+console.log('\n9.5 玩家色独立：玩家不与敌方势力表共用色板索引，图例含玩家且置顶');
+// ============================================================
+{
+  const gp = bootGame(403);
+  const fac = gp.state.factions;
+  const me = fac.find(f => f.isPlayer);
+  check(!!me, '势力表含玩家条目（isPlayer）');
+  check(me && me.color === CONFIG.player.color,
+    '玩家色取独立 CONFIG.player.color=' + CONFIG.player.color + '，实际 ' + (me && me.color));
+  check(me && me.name === CONFIG.player.name, '玩家名取 CONFIG.player.name（' + CONFIG.player.name + '）');
+  const ai = fac.filter(f => !f.isPlayer);
+  const clash = ai.filter(f => f.color === CONFIG.player.color);
+  check(clash.length === 0, '玩家色与每个敌方势力色两两不同（无撞色）');
+  check(fac[0] && fac[0].isPlayer, '图例条目置顶：玩家排在势力表第一位');
+  // 图例条目数 = 玩家 1 + 敌方势力数（势力数不含玩家口径下即 +1）。
+  check(fac.length === ai.length + 1,
+    '图例条目数=' + fac.length + ' = 敌方势力 ' + ai.length + ' + 玩家 1');
+}
+
+// ============================================================
 console.log('\n10. 收官判定：格数 → 兵力 → id 升序定胜，日志写明凭哪项领先');
 // ============================================================
 {
